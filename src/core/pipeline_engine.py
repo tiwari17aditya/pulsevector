@@ -423,6 +423,7 @@ class PipelineEngine:
         paths = self.get_paths(content_type, target_date)
         video_path = paths["video_file"]
         text_file = paths["text_file"]
+        img_dir = paths["img_dir"]
         
         if not video_path.exists():
             raise FileNotFoundError(f"Cannot upload: Video not found at {video_path}")

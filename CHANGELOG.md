@@ -5,6 +5,17 @@ All notable changes to the Pulse Vector project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.15.1] - 2026-11-28
+
+### Fixed
+- **Resolved YouTube Upload `NameError` in `stage_youtube_publish`**:
+  - Diagnosed root cause of missing Daily Current Affairs videos after 26 Nov 2026 on YouTube playlist `Daily Current Affairs - ( Oct to Dec )- 2026`.
+  - When Item 4 (custom thumbnails) was integrated, `thumb_path = img_dir / "thumbnail.png"` was called inside `stage_youtube_publish()` without assigning `img_dir = paths["img_dir"]`.
+  - The resulting `NameError: name 'img_dir' is not defined` was caught by the outer auto-healing exception block, which silenced the error, set `video_id = None`, and proceeded to broadcast without uploading to YouTube or playlist insertion.
+  - Defined `img_dir = paths["img_dir"]` in `src/core/pipeline_engine.py`, restoring clean custom thumbnail resolution and automated YouTube publishing.
+  - Added unit test `test_stage_youtube_publish_live_upload_success` in `scripts/test_pipeline.py` verifying full upload and playlist insertion flow (expanding test suite to 108 tests).
+  - Compiled and published missing 27 Nov (`7I0qIoLreK4`) and 28 Nov (`nI-PPNyq0lw`) Daily Current Affairs Shorts to YouTube with high-contrast custom thumbnails, pinned comments, and verified insertion into playlist `Daily Current Affairs - ( Oct to Dec )- 2026`.
+
 ## [2.15.0] - 2026-11-27
 
 ### Added

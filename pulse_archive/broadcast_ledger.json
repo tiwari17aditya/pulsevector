@@ -19,19 +19,19 @@
     "brainteaser": {
       "telegram": {
         "status": "SENT",
-        "timestamp": "2026-11-28T10:54:51.517629+00:00",
+        "timestamp": "2026-11-28T18:35:10.214869+00:00",
         "title": "Brain Teaser",
         "video_url": ""
       },
       "discord": {
         "status": "SENT",
-        "timestamp": "2026-11-28T10:54:51.518342+00:00",
+        "timestamp": "2026-11-28T18:35:10.264394+00:00",
         "title": "Brain Teaser",
         "video_url": ""
       },
       "telegram_quiz": {
         "status": "SENT",
-        "timestamp": "2026-11-28T10:54:51.518965+00:00",
+        "timestamp": "2026-11-28T18:35:10.368713+00:00",
         "title": "Brain Teaser",
         "video_url": ""
       }
@@ -145,6 +145,14 @@
         "title": "Daily Brain Teaser: November 27, 2026  🧠",
         "video_url": ""
       }
+    },
+    "daily": {
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-11-28T18:23:41.576928+00:00",
+        "title": "🔥 AI Breakthrough: Claude Opus 5.6 #Shorts",
+        "video_url": "https://youtu.be/7I0qIoLreK4"
+      }
     }
   },
   "2026-11-28": {
@@ -173,13 +181,13 @@
         "status": "SENT",
         "timestamp": "2026-11-28T10:46:48.072352+00:00",
         "title": "🔥 Hong Kong Blaze & Alaska Quake! Top News #Shorts",
-        "video_url": ""
+        "video_url": "https://youtu.be/nI-PPNyq0lw"
       },
       "discord": {
         "status": "SENT",
         "timestamp": "2026-11-28T10:46:49.031982+00:00",
         "title": "🔥 Hong Kong Blaze & Alaska Quake! Top News #Shorts",
-        "video_url": ""
+        "video_url": "https://youtu.be/nI-PPNyq0lw"
       }
     }
   }

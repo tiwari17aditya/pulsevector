@@ -1801,6 +1801,48 @@ class TestBroadcastDeduplicationLedger(unittest.TestCase):
                 self.assertEqual(vid_id, "existing_yt_id_999")
                 mock_upload.assert_not_called()
 
+    def test_stage_youtube_publish_live_upload_success(self):
+        """Verifies stage_youtube_publish successfully uploads new video with thumbnail and assigns playlist."""
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_path = pathlib.Path(tmp_dir)
+            engine = PipelineEngine(archive_dir=tmp_path)
+            test_date = datetime.datetime(2026, 11, 27)
+            paths = engine.get_paths("daily", test_date)
+            paths["text_file"].parent.mkdir(parents=True, exist_ok=True)
+            paths["img_dir"].mkdir(parents=True, exist_ok=True)
+            paths["video_file"].parent.mkdir(parents=True, exist_ok=True)
+            
+            # Create valid text file
+            txt_content = (
+                "Daily Current Affairs 27 November 2026\n\n" +
+                "\n".join([f"{i}. Point {i} headline detail. [Source: The Hindu]" for i in range(1, 16)]) +
+                "\n\nTitle: 🔥 India Test Victory #Shorts\n\n"
+            )
+            paths["text_file"].write_text(txt_content, encoding="utf-8")
+            paths["video_file"].write_bytes(b"dummy video data")
+            thumb_file = paths["img_dir"] / "thumbnail.png"
+            thumb_file.write_bytes(b"dummy thumb data")
+            
+            mock_yt = MagicMock()
+            mock_yt.channels().list().execute.return_value = {
+                "items": [{"contentDetails": {"relatedPlaylists": {"uploads": "UPLOADS_LIST_ID"}}}]
+            }
+            # No matching title in uploads (new upload)
+            mock_yt.playlistItems().list().execute.return_value = {"items": []}
+            
+            with patch("core.pipeline_engine.get_authenticated_service", return_value=mock_yt), \
+                 patch("core.pipeline_engine.upload_video_to_youtube", return_value="new_video_id_101") as mock_upload, \
+                 patch("core.pipeline_engine.add_video_to_playlist") as mock_playlist, \
+                 patch("core.pipeline_engine.add_video_comment") as mock_comment, \
+                 patch("core.pipeline_engine.broadcast_daily_content"):
+                
+                vid_id = engine.stage_youtube_publish("daily", test_date, force=False)
+                self.assertEqual(vid_id, "new_video_id_101")
+                self.assertIsNone(engine.last_youtube_error)
+                mock_upload.assert_called_once()
+                self.assertEqual(mock_upload.call_args[1].get("thumbnail_path"), str(thumb_file))
+                mock_playlist.assert_called_once_with(mock_yt, "new_video_id_101", "Daily Current Affairs - ( Oct to Dec )- 2026")
+
 
 def main():
     print("==========================================================")
