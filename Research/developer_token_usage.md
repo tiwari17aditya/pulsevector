@@ -387,6 +387,12 @@ This document tracks the input and output token consumption for each developer c
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Turn 1** | 23:45 | Daily Current Affairs Missing Video RCA, YouTube Upload NameError Fix & Playlist Backfill (v2.15.1) | 48,000 | 4,200 | 52,200 | Diagnosed root cause of missing Daily Current Affairs videos after 26 Nov in YouTube playlist `Daily Current Affairs - ( Oct to Dec )- 2026`. Identified `NameError: name 'img_dir' is not defined` inside `stage_youtube_publish()` introduced in Item 4 custom thumbnail path resolution, silently caught by outer auto-healing exception block causing `video_id = None`; defined `img_dir = paths['img_dir']` in `src/core/pipeline_engine.py`; added unit test `test_stage_youtube_publish_live_upload_success` in `scripts/test_pipeline.py` (expanding suite to 108 tests, all 108 PASS); compiled and deployed missing 27 Nov (`7I0qIoLreK4`) and 28 Nov (`nI-PPNyq0lw`) Daily Shorts to YouTube with high-contrast custom thumbnails and verified insertion into playlist. |
 
+## 📊 Interaction Token Log (November 29, 2026)
+
+| Turn ID | Timestamp | Topic / User Request | Est. Input Tokens | Est. Output Tokens | Total Tokens | Notes / Status |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Turn 1** | 00:30 | Brain Teaser Format Showcase Templates Adoption (`v2.16.0-dev`) | 52,000 | 4,600 | 56,600 | Adopted the 20 standardized format showcase templates from `generate_teaser_showcase.py` into daily brain teaser production engine. Created `src/core/teaser_card_engine.py` with `render_showcase_card()` (920x1060 card resolution, circular option letter badges, glowing borders, contextual clue bars, vector arrows, zero tofu glyphs) mapping all 9 puzzle archetypes; wired into `create_teaser_styled_image()` and `verify_brainteaser_visual_boundaries()` in `src/core/image_utils.py`; upgraded video canvas and thumbnail layout in `src/brainteaser_pipeline.py` positioning 920x1060 card at `(80, 310)` with aligned top header (Y=140/205) and bottom countdown timer (cy=1490); added 4 comprehensive unit tests in `scripts/test_pipeline.py` (expanding suite to 112 tests, all 112 PASS); compiled and verified sample showcase card and Shorts video for 28 Nov 2026. |
+
 *Note: Token counts are estimated based on context window load (included libraries, workspace codebase context, active logs, and previous turns history).*
 
 

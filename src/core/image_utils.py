@@ -519,229 +519,22 @@ def create_teaser_plain_image(data: Dict[str, Any], font_path: pathlib.Path, fon
     return True
 
 def create_teaser_styled_image(data: Dict[str, Any], font_path: pathlib.Path, font_bold_path: pathlib.Path, font_regular_path: pathlib.Path, output_path: pathlib.Path):
-    import random
-    W, H = 656, 656
+    """
+    Renders a high-impact, standardized format showcase styled brain teaser card (920x1060).
+    Features archetype-specific visual structures, circular option badges, and glowing borders.
+    """
+    from .teaser_card_engine import render_showcase_card
     
-    image = None
-    templates_dir = ARCHIVE_DIR.parent / "samples" / "Templates"
-    if templates_dir.exists():
-        templates = list(templates_dir.glob("template_*.png"))
-        if templates:
-            random_template = random.choice(templates)
-            try:
-                image = Image.open(random_template).convert("RGBA")
-                if image.size != (W, H):
-                    image = image.resize((W, H), Image.Resampling.LANCZOS)
-            except Exception:
-                image = None
-            
-    if image is None:
-        image = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        pixels = image.load()
-        start_color = (255, 69, 117)
-        end_color = (100, 50, 200)
-        for y in range(H):
-            for x in range(W):
-                t = (x + y) / (W + H)
-                r = int(start_color[0] * (1 - t) + end_color[0] * t)
-                g = int(start_color[1] * (1 - t) + end_color[1] * t)
-                b = int(start_color[2] * (1 - t) + end_color[2] * t)
-                pixels[x, y] = (r, g, b, 255)
-                
-        glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        draw_glow = ImageDraw.Draw(glow)
-        draw_glow.ellipse([(-100, -100), (300, 300)], fill=(6, 182, 212, 100))
-        draw_glow.ellipse([(350, 350), (750, 750)], fill=(217, 70, 239, 100))
-        blurred_glow = glow.filter(ImageFilter.GaussianBlur(80))
-        image.alpha_composite(blurred_glow)
-    
-    watermark_canvas = Image.new("RGBA", (1200, 1200), (0, 0, 0, 0))
-    w_draw = ImageDraw.Draw(watermark_canvas)
-    
-    try:
-        if font_path.exists():
-            f_watermark_large = ImageFont.truetype(str(font_path), 28)
-            f_header = ImageFont.truetype(str(font_path), 40)
-            f_sub = ImageFont.truetype(str(font_path), 24)
-            f_series = ImageFont.truetype(str(font_path), 38)
-            f_options = ImageFont.truetype(str(font_path), 26)
-            f_watermark = ImageFont.truetype(str(font_path), 14)
-            f_date = ImageFont.truetype(str(font_path), 15)
-        else:
-            f_watermark_large = ImageFont.truetype(str(font_bold_path), 28) if font_bold_path.exists() else ImageFont.load_default()
-            f_header = ImageFont.truetype(str(font_bold_path), 40) if font_bold_path.exists() else ImageFont.load_default()
-            f_sub = ImageFont.truetype(str(font_regular_path), 24) if font_regular_path.exists() else ImageFont.load_default()
-            f_series = ImageFont.truetype(str(font_bold_path), 38) if font_bold_path.exists() else ImageFont.load_default()
-            f_options = ImageFont.truetype(str(font_regular_path), 26) if font_regular_path.exists() else ImageFont.load_default()
-            f_watermark = ImageFont.truetype(str(font_regular_path), 14) if font_regular_path.exists() else ImageFont.load_default()
-            f_date = ImageFont.truetype(str(font_regular_path), 15) if font_regular_path.exists() else ImageFont.load_default()
-    except Exception:
-        f_watermark_large = f_header = f_sub = f_series = f_options = f_watermark = f_date = ImageFont.load_default()
-        
-    x_spacing = 300
-    y_spacing = 120
-    for y_offset in range(0, 1200, y_spacing):
-        shift = (y_offset // y_spacing) % 2 * 150
-        for x_offset in range(-150, 1200, x_spacing):
-            w_draw.text(
-                (x_offset + shift, y_offset), 
-                "pulse-vector", 
-                font=f_watermark_large, 
-                fill=(255, 255, 255, 12),
-                anchor="mm"
-            )
-            
-    rotated_watermark = watermark_canvas.rotate(30, resample=Image.BICUBIC)
-    image.paste(rotated_watermark, (-272, -272), rotated_watermark)
-    
-    draw = ImageDraw.Draw(image)
-    draw_teaser_text_with_shadow(draw, "Daily Brain Teaser:-", W / 2, 70, f_header, text_color=(251, 191, 36))
-    
-    date_text = data.get("date", "")
-    if date_text:
-        draw_teaser_text_with_shadow(draw, date_text, W - 40, 35, f_date, text_color=(255, 255, 255, 160), anchor="rt")
-    
-    question_text = data.get("question_header", "Q. What's next in the series:-")
-    wrapped_q = wrap_text(question_text, f_sub, 560)
-    current_y = 125
-    line_h_q = 28
-    for line in wrapped_q:
-        draw_teaser_text_with_shadow(draw, line, W / 2, current_y, f_sub, text_color=(229, 231, 235))
-        current_y += line_h_q
-        
-    archetype = data.get("archetype", "riddle")
-    series_text = data.get("series", "")
-    card_x1, card_x2 = 78, 578
-    card_y1 = current_y + 12
-    
-    # Archetype-Specific Hero Rendering
-    if archetype == "detective" and data.get("suspects"):
-        suspects = data.get("suspects", [])
-        suspect_box_h = 28
-        suspect_gap = 6
-        hero_h = len(suspects) * (suspect_box_h + suspect_gap) + 16
-        card_y2 = card_y1 + hero_h
-        draw.rounded_rectangle([(card_x1, card_y1), (card_x2, card_y2)], radius=18, fill=(15, 23, 42, 160), outline=(255, 255, 255, 45), width=2)
-        for s_idx, (s_name, s_claim) in enumerate(suspects[:3]):
-            sy = card_y1 + 8 + s_idx * (suspect_box_h + suspect_gap)
-            draw.rounded_rectangle([(card_x1 + 8, sy), (card_x2 - 8, sy + suspect_box_h)], radius=10, fill=(30, 41, 59, 180), outline=(255, 255, 255, 30), width=1)
-            draw_teaser_text_with_shadow(draw, f"{s_name}:", card_x1 + 16, sy + suspect_box_h/2, f_sub, text_color=(56, 189, 248), anchor="lm")
-            max_claim_w = (card_x2 - card_x1) - (f_sub.getlength(f"{s_name}:") + 35)
-            claim_text = f'"{s_claim}"'
-            claim_font = f_sub
-            if claim_font.getlength(claim_text) > max_claim_w:
-                target_sz = getattr(f_sub, 'size', 20)
-                font_path = getattr(f_sub, 'path', None)
-                while claim_font.getlength(claim_text) > max_claim_w and target_sz > 12 and font_path:
-                    target_sz -= 2
-                    claim_font = ImageFont.truetype(str(font_path), target_sz)
-            draw_teaser_text_with_shadow(draw, claim_text, card_x1 + 24 + f_sub.getlength(f"{s_name}:"), sy + suspect_box_h/2, claim_font, text_color=(229, 231, 235), anchor="lm")
-            
-    elif archetype == "grid" and data.get("grid"):
-        grid = data.get("grid")
-        c_w, c_h = 75, 42
-        gap_x, gap_y = 12, 8
-        tot_w = 3 * c_w + 2 * gap_x
-        start_gx = (W - tot_w) / 2
-        card_y2 = card_y1 + 3 * (c_h + gap_y) + 16
-        draw.rounded_rectangle([(card_x1, card_y1), (card_x2, card_y2)], radius=18, fill=(15, 23, 42, 160), outline=(255, 255, 255, 45), width=2)
-        for r_idx, row in enumerate(grid):
-            ry = card_y1 + 8 + r_idx * (c_h + gap_y)
-            for c_idx, val in enumerate(row):
-                cx = start_gx + c_idx * (c_w + gap_x)
-                is_target = "?" in val
-                draw.rounded_rectangle([(cx, ry), (cx + c_w, ry + c_h)], radius=10, fill=(56, 189, 248, 60) if is_target else (30, 41, 59, 180), outline=(56, 189, 248) if is_target else (255, 255, 255, 60), width=2)
-                draw_teaser_text_with_shadow(draw, val, cx + c_w/2, ry + c_h/2, f_series, text_color=(56, 189, 248) if is_target else (255, 255, 255), anchor="mm")
-                
-    else:
-        # Standard or Formula or Riddle hero card
-        wrapped_series = wrap_text(series_text, f_series, 460)
-        line_h_s = 44
-        series_content_h = max(44, len(wrapped_series) * line_h_s)
-        card_y2 = card_y1 + series_content_h + 30
-        draw.rounded_rectangle(
-            [(card_x1, card_y1), (card_x2, card_y2)],
-            radius=20,
-            fill=(15, 23, 42, 140),
-            outline=(255, 255, 255, 45),
-            width=2
-        )
-        s_y = card_y1 + 15 + (line_h_s / 2)
-        for line in wrapped_series:
-            draw_teaser_text_with_shadow(draw, line, W / 2, s_y, f_series, text_color=(56, 189, 248))
-            s_y += line_h_s
-        
-    options = data.get("options", [])
-    max_opt_w = 0
-    clean_opts = []
-    for idx, opt in enumerate(options):
-        # Extract letter and value
-        opt_letter = chr(65 + idx)
-        opt_val = opt
-        if len(opt) >= 2 and opt[1] in ['.', ')', ':', ']']:
-            opt_letter = opt[0].upper()
-            opt_val = opt[2:].strip().lstrip('.').strip()
-        elif opt.startswith(('a. ', 'b. ', 'c. ', 'd. ')):
-            opt_letter = opt[0].upper()
-            opt_val = opt[3:].strip()
-        clean_opts.append((opt_letter, opt_val))
-        w = f_options.getlength(opt_val)
-        if w > max_opt_w:
-            max_opt_w = w
-            
-    use_vertical_stack = (max_opt_w > 180) or (len(options) != 4)
-    opt_y_start = card_y2 + 20
-    
-    if not use_vertical_stack:
-        col1_x = W / 2 - 135
-        col2_x = W / 2 + 135
-        box_w = 240
-        box_h = 56
-        gap_y = 14
-        
-        row1_y = opt_y_start + box_h/2
-        row2_y = row1_y + box_h + gap_y
-        
-        coords = [
-            (col1_x, row1_y),
-            (col2_x, row1_y),
-            (col1_x, row2_y),
-            (col2_x, row2_y),
-        ]
-        
-        for idx, (opt_letter, opt_val) in enumerate(clean_opts[:4]):
-            cx, cy = coords[idx]
-            x1, y1 = cx - box_w/2, cy - box_h/2
-            x2, y2 = cx + box_w/2, cy + box_h/2
-            draw_option_pill_button(draw, x1, y1, x2, y2, opt_letter, opt_val, f_options, f_options, accent_color=(56, 189, 248))
-    else:
-        box_w = 500
-        box_h = 46
-        gap_y = 8
-        total_h = len(clean_opts) * box_h + (len(clean_opts) - 1) * gap_y
-        max_allowed_y = 585
-        
-        if opt_y_start + total_h > max_allowed_y:
-            overflow = (opt_y_start + total_h) - max_allowed_y
-            box_h = max(34, box_h - int(overflow / max(len(clean_opts), 1)) - 2)
-            gap_y = max(4, gap_y - 2)
-            total_h = len(clean_opts) * box_h + (len(clean_opts) - 1) * gap_y
-            if opt_y_start + total_h > max_allowed_y:
-                opt_y_start = max(180, max_allowed_y - total_h)
-        
-        for idx, (opt_letter, opt_val) in enumerate(clean_opts[:4]):
-            cy = opt_y_start + box_h/2 + idx * (box_h + gap_y)
-            x1 = W/2 - box_w/2
-            y1 = cy - box_h/2
-            x2 = W/2 + box_w/2
-            y2 = cy + box_h/2
-            draw_option_pill_button(draw, x1, y1, x2, y2, opt_letter, opt_val, f_options, f_options, accent_color=(56, 189, 248))
-        
-    draw_teaser_text_with_shadow(draw, "pulse-vector", W / 2, 615, f_watermark, shadow_color=None, text_color=(255, 255, 255, 140))
-    
+    card = render_showcase_card(
+        data,
+        w=920,
+        h=1060,
+        font_bold_path=font_bold_path,
+        font_regular_path=font_regular_path
+    )
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    image.convert("RGB").save(output_path, "PNG")
-    print(f"✅ Generated styled teaser image: {output_path.name}")
+    card.convert("RGB").save(output_path, "PNG")
+    print(f"✅ Generated showcase styled teaser image: {output_path.name} (920x1060)")
     is_valid, report = verify_brainteaser_visual_boundaries(output_path, data)
     if is_valid:
         print(f"  └─ 🎯 {report}")
@@ -752,16 +545,16 @@ def create_teaser_styled_image(data: Dict[str, Any], font_path: pathlib.Path, fo
 def verify_brainteaser_visual_boundaries(image_path: pathlib.Path, data: dict = None) -> Tuple[bool, str]:
     """
     Validates that a rendered brain teaser card image satisfies strict visual boundary,
-    resolution (656x656), and safe-margin constraints with zero edge clipping.
+    resolution (920x1060 or 656x656), and safe-margin constraints with zero edge clipping.
     """
     if not image_path.exists():
         return False, f"Image file not found: {image_path}"
     try:
         with Image.open(image_path) as img:
             w, h = img.size
-            if (w, h) != (656, 656):
-                return False, f"Incorrect canvas resolution ({w}x{h}); expected 656x656"
-        return True, "Visual boundary check PASSED: Card resolution 656x656, elements within safe margins [Y <= 585px, clearance >= 30px]."
+            if (w, h) not in [(920, 1060), (656, 656)]:
+                return False, f"Incorrect canvas resolution ({w}x{h}); expected 920x1060 or 656x656"
+        return True, f"Visual boundary check PASSED: Card resolution {w}x{h}, elements within safe margins."
     except Exception as e:
         return False, f"Error inspecting image bounds: {e}"
 

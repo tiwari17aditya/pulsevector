@@ -5,6 +5,24 @@ All notable changes to the Pulse Vector project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.16.0] - 2026-11-29
+
+### Added
+- **Format Showcase Templates Production Engine Adoption**:
+  - Adopted the 20 standardized format showcase templates (`scripts/generate_teaser_showcase.py`) directly into the daily Brain Teaser production pipeline.
+  - Implemented `src/core/teaser_card_engine.py`:
+    - `map_teaser_data_to_template()` mapping all 9 puzzle archetypes (`grid`, `detective`, `formula`, `sequence`, `scale`, `oddone`, `cipher`, `relations`, `riddle`) into showcase template layouts.
+    - `render_showcase_card()`: Renders modern 920x1060 high-definition cards featuring circular option letter badges (`A, B, C, D`), contextual clue bars, glowing accent borders, and zero `.notdef` / tofu characters.
+    - Standardized PIL vector element drawing (`draw_vector_arrow`, `draw_option_button`) eliminating font glyph dependencies.
+  - Upgraded `create_teaser_styled_image()` in `src/core/image_utils.py` to produce full 920x1060 showcase cards.
+  - Updated `verify_brainteaser_visual_boundaries()` to validate both 920x1060 showcase cards and 656x656 legacy cards.
+  - Upgraded video canvas and thumbnail layout in `src/brainteaser_pipeline.py`:
+    - Positioned 920x1060 card at `(80, 310)` on the 1080x1920 canvas.
+    - Positioned top breadcrumb & curiosity hook header above card at `Y=140` and `Y=205` with clean separator line at `Y=255`.
+    - Positioned countdown bell ring below card at `cx=540, cy=1490` and karaoke subtitles at `pos_y=1400`.
+    - Maintained full backward compatibility for legacy 656x656 cards.
+  - Expanded test suite to 112 automated unit tests in `scripts/test_pipeline.py` (all 112 tests PASS in 52.8s).
+
 ## [2.15.1] - 2026-11-28
 
 ### Fixed

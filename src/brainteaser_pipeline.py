@@ -839,79 +839,35 @@ def generate_brainteaser_slides(target_date, style_idx=None, bg_idx=None, slot=1
     
     print(f"  > Selected Style Layout: {selected_layout_idx + 1}/10, Background: {selected_bg_idx + 1}/10")
     
-    bg_img_generator = BACKGROUNDS[selected_bg_idx]
-    layout_renderer = LAYOUTS[selected_layout_idx]
-    
-    # 2. Render Styled Card
-    styled_img = bg_img_generator(W, H)
-    styled_draw = ImageDraw.Draw(styled_img)
-    
-    fonts = (
-        ImageFont.truetype(str(font_bold_path), 40),
-        ImageFont.truetype(str(font_regular_path), 24),
-        ImageFont.truetype(str(font_bold_path), 38),
-        ImageFont.truetype(str(font_regular_path), 26),
-        ImageFont.truetype(str(font_regular_path), 14),
-        ImageFont.truetype(str(font_regular_path), 15)
+    # 2. Render Showcase Styled Card (920x1060)
+    from core.teaser_card_engine import render_showcase_card
+    styled_img = render_showcase_card(
+        data,
+        w=920,
+        h=1060,
+        font_bold_path=font_bold_path,
+        font_regular_path=font_regular_path
     )
-    
-    layout_renderer(styled_draw, data, fonts)
-    
-    f_watermark = ImageFont.truetype(str(font_regular_path), 14)
-    draw_teaser_text_with_shadow(styled_draw, "pulse-vector", W / 2, 620, f_watermark, shadow_color=None, text_color=(255, 255, 255, 140))
     
     images_dir = processed_month_dir / "Brain_Teasers" / "Images"
     images_dir.mkdir(parents=True, exist_ok=True)
     
-    base_name = bt_path.slate if hasattr(bt_path, 'slate') else bt_path.stem
+    base_name = bt_path.stem
     styled_path = images_dir / f"{base_name}_styled.png"
     styled_img.convert("RGB").save(styled_path, "PNG")
-    print(f"  > Generated Styled image card at: {styled_path}")
+    print(f"  > Generated Showcase Styled image card (920x1060) at: {styled_path}")
     
-    # 3. Render Plain Card
+    # 3. Render Plain Card (920x1060)
     plain_path = images_dir / f"{base_name}_plain.png"
-    
-    plain_bg_img = bg_cyberpunk(W, H)
-    plain_draw = ImageDraw.Draw(plain_bg_img)
-    
-    font_header = ImageFont.truetype(str(font_bold_path), 46)
-    font_sub = ImageFont.truetype(str(font_regular_path), 28)
-    font_options = ImageFont.truetype(str(font_regular_path), 30)
-    
-    draw_teaser_text_with_shadow(plain_draw, "Daily Brain Teaser:-", W / 2, 80, font_header)
-    
-    wrapped_q = wrap_text(data["question_header"], font_sub, 560)
-    current_y = 145
-    for line in wrapped_q:
-        draw_teaser_text_with_shadow(plain_draw, line, W / 2, current_y, font_sub)
-        current_y += 34
-        
-    max_allowed_plain_y = 585
-    min_opt_budget = 160
-    max_series_h = min(220, max_allowed_plain_y - current_y - min_opt_budget - 20)
-    font_series_adapt, wrapped_series, lh, box_h = compute_adaptive_series_layout(
-        data["series"], font_bold_path, max_w=540, max_h=max_series_h, base_sz=40, min_sz=20
+    plain_img = render_showcase_card(
+        data,
+        w=920,
+        h=1060,
+        font_bold_path=font_bold_path,
+        font_regular_path=font_regular_path
     )
-    current_y += 12
-    for line in wrapped_series:
-        draw_teaser_text_with_shadow(plain_draw, line, W / 2, current_y, font_series_adapt, text_color=(56, 189, 248))
-        current_y += lh
-        
-    start_y = current_y + 20
-    gap = 40
-    total_opt_h = len(data["options"]) * gap
-    if start_y + total_opt_h > max_allowed_plain_y:
-        gap = max(26, int((max_allowed_plain_y - start_y) / max(len(data["options"]), 1)))
-        if start_y + len(data["options"]) * gap > max_allowed_plain_y:
-            start_y = max(180, max_allowed_plain_y - len(data["options"]) * gap)
-            
-    for idx, opt in enumerate(data["options"]):
-        draw_fitted_option_text(plain_draw, opt, W / 2, start_y + (idx * gap), font_options, max_w=540, anchor="mm")
-        
-    draw_teaser_text_with_shadow(plain_draw, "pulse-vector", W / 2, 625, f_watermark, shadow_color=None)
-    
-    plain_bg_img.convert("RGB").save(plain_path, "PNG")
-    print(f"  > Generated Plain image card at: {plain_path}")
+    plain_img.convert("RGB").save(plain_path, "PNG")
+    print(f"  > Generated Plain image card (920x1060) at: {plain_path}")
     
     # 4. Mandatory Visual Boundaries & Layout Integrity Verification
     is_styled_ok, styled_msg = verify_brainteaser_visual_boundaries(styled_path, data)
@@ -979,24 +935,46 @@ def generate_brainteaser_thumbnail(target_date, slot=1) -> pathlib.Path:
     
     # Paste centered puzzle card
     card_img = Image.open(styled_path).convert("RGBA")
-    card_x = (W_canvas - 656) // 2
-    card_y = (H_canvas - 656) // 2
-    canvas.paste(card_img, (card_x, card_y), card_img)
+    card_w, card_h = card_img.size
     
     draw = ImageDraw.Draw(canvas)
     
-    # Top Curiosity Pill & Hero Hook
-    badge_y = 380
-    draw.rounded_rectangle([(W_canvas/2 - 280, badge_y), (W_canvas/2 + 280, badge_y + 54)], radius=27, fill=(239, 68, 68, 220), outline=(255, 255, 255, 60), width=2)
-    draw_text_with_shadow_helper(draw, "⚡ IQ SPEED TEST", W_canvas/2, badge_y + 27, f_badge, text_color=(255, 255, 255, 255))
-    
-    draw_text_with_shadow_helper(draw, top_hook, W_canvas/2, 480, f_hero, text_color=(251, 191, 36, 255))
-    draw_text_with_shadow_helper(draw, sub_hook, W_canvas/2, 560, f_sub, text_color=(229, 231, 235, 255))
-    
-    # Bottom Urgency Pill
-    bot_y = 1460
-    draw.rounded_rectangle([(W_canvas/2 - 240, bot_y), (W_canvas/2 + 240, bot_y + 60)], radius=30, fill=(15, 23, 42, 230), outline=(56, 189, 248, 160), width=2)
-    draw_text_with_shadow_helper(draw, "⏱️ 8 SECONDS TIMER", W_canvas/2, bot_y + 30, f_sub, text_color=(56, 189, 248, 255))
+    if card_h > 800:
+        # Modern 920x1060 Showcase Card Thumbnail Layout
+        card_x = (W_canvas - card_w) // 2
+        card_y = 310
+        canvas.paste(card_img, (card_x, card_y), card_img)
+        
+        # Top Curiosity Pill & Hero Hook (Y: 90-270)
+        badge_y = 90
+        draw.rounded_rectangle([(W_canvas/2 - 280, badge_y), (W_canvas/2 + 280, badge_y + 48)], radius=24, fill=(239, 68, 68, 220), outline=(255, 255, 255, 60), width=2)
+        draw_text_with_shadow_helper(draw, "⚡ IQ SPEED TEST", W_canvas/2, badge_y + 24, f_badge, text_color=(255, 255, 255, 255))
+        
+        draw_text_with_shadow_helper(draw, top_hook, W_canvas/2, 175, f_hero, text_color=(251, 191, 36, 255))
+        draw_text_with_shadow_helper(draw, sub_hook, W_canvas/2, 245, f_sub, text_color=(229, 231, 235, 255))
+        
+        # Bottom Urgency Pill (Y: 1460-1520)
+        bot_y = 1460
+        draw.rounded_rectangle([(W_canvas/2 - 240, bot_y), (W_canvas/2 + 240, bot_y + 60)], radius=30, fill=(15, 23, 42, 230), outline=(56, 189, 248, 160), width=2)
+        draw_text_with_shadow_helper(draw, "⏱️ 8 SECONDS TIMER", W_canvas/2, bot_y + 30, f_sub, text_color=(56, 189, 248, 255))
+    else:
+        # Legacy 656x656 Card Thumbnail Layout
+        card_x = (W_canvas - 656) // 2
+        card_y = (H_canvas - 656) // 2
+        canvas.paste(card_img, (card_x, card_y), card_img)
+        
+        # Top Curiosity Pill & Hero Hook
+        badge_y = 380
+        draw.rounded_rectangle([(W_canvas/2 - 280, badge_y), (W_canvas/2 + 280, badge_y + 54)], radius=27, fill=(239, 68, 68, 220), outline=(255, 255, 255, 60), width=2)
+        draw_text_with_shadow_helper(draw, "⚡ IQ SPEED TEST", W_canvas/2, badge_y + 27, f_badge, text_color=(255, 255, 255, 255))
+        
+        draw_text_with_shadow_helper(draw, top_hook, W_canvas/2, 480, f_hero, text_color=(251, 191, 36, 255))
+        draw_text_with_shadow_helper(draw, sub_hook, W_canvas/2, 560, f_sub, text_color=(229, 231, 235, 255))
+        
+        # Bottom Urgency Pill
+        bot_y = 1460
+        draw.rounded_rectangle([(W_canvas/2 - 240, bot_y), (W_canvas/2 + 240, bot_y + 60)], radius=30, fill=(15, 23, 42, 230), outline=(56, 189, 248, 160), width=2)
+        draw_text_with_shadow_helper(draw, "⏱️ 8 SECONDS TIMER", W_canvas/2, bot_y + 30, f_sub, text_color=(56, 189, 248, 255))
     
     canvas.convert("RGB").save(thumb_path, "PNG")
     print(f"  > Generated High-Contrast Thumbnail at: {thumb_path}")
@@ -1118,28 +1096,56 @@ def generate_brainteaser_video(target_date, slot=1):
         draw_watermark_on_image(frame_img, font_bold_path)
         
         if i < 80:
-            card_x = (W_canvas - 656) // 2
-            card_y = (H_canvas - 656) // 2
-            frame_img.paste(card_img, (card_x, card_y), card_img)
-            
-            draw = ImageDraw.Draw(frame_img)
-            draw_text_with_shadow_helper(draw, hook_data["badge"], W_canvas/2, 450, font_title, text_color=(251, 191, 36))
-            draw_text_with_shadow_helper(draw, hook_data["subtitle"], W_canvas/2, 530, font_subtitle, text_color=(229, 231, 235))
-            
-            remaining_secs = math.ceil((80 - i) / fps)
-            progress = (80 - i) / 80.0
-            
-            cx, cy = W_canvas/2, 1480
-            create_countdown_bell_ring(draw, cx, cy, radius=65, progress=progress, text=str(remaining_secs), font_timer=font_timer)
-            draw_text_with_shadow_helper(draw, str(remaining_secs), cx, cy, font_timer, text_color=(255, 255, 255))
-            draw_text_with_shadow_helper(draw, "Seconds left to think...", W_canvas/2, 1610, font_subtitle, text_color=(156, 163, 175))
-            
-            # Feature 1: Dynamic Animated Karaoke Subtitles
-            if vo_timings and t <= vo_timings[-1]["end"] + 0.3:
-                render_karaoke_subtitle_overlay(
-                    draw, t, vo_timings, font_subtitle=font_subtitle,
-                    center_x=int(W_canvas / 2), pos_y=1350
-                )
+            card_w, card_h = card_img.size
+            if card_h > 800:
+                # Modern 920x1060 Showcase Card Layout
+                card_x = (W_canvas - card_w) // 2
+                card_y = 310
+                frame_img.paste(card_img, (card_x, card_y), card_img)
+                
+                draw = ImageDraw.Draw(frame_img)
+                draw_text_with_shadow_helper(draw, hook_data["badge"], W_canvas/2, 140, font_title, text_color=(251, 191, 36))
+                draw_text_with_shadow_helper(draw, hook_data["subtitle"], W_canvas/2, 205, font_subtitle, text_color=(229, 231, 235))
+                draw.line([(180, 255), (W_canvas - 180, 255)], fill=(255, 255, 255, 40), width=2)
+                
+                remaining_secs = math.ceil((80 - i) / fps)
+                progress = (80 - i) / 80.0
+                
+                cx, cy = W_canvas // 2, 1490
+                create_countdown_bell_ring(draw, cx, cy, radius=55, progress=progress, text=str(remaining_secs), font_timer=font_timer)
+                draw_text_with_shadow_helper(draw, str(remaining_secs), cx, cy, font_timer, text_color=(255, 255, 255))
+                draw_text_with_shadow_helper(draw, "Seconds left to think...", W_canvas/2, 1590, font_subtitle, text_color=(156, 163, 175))
+                
+                # Feature 1: Dynamic Animated Karaoke Subtitles
+                if vo_timings and t <= vo_timings[-1]["end"] + 0.3:
+                    render_karaoke_subtitle_overlay(
+                        draw, t, vo_timings, font_subtitle=font_subtitle,
+                        center_x=int(W_canvas / 2), pos_y=1400
+                    )
+            else:
+                # Legacy 656x656 Card Layout
+                card_x = (W_canvas - 656) // 2
+                card_y = (H_canvas - 656) // 2
+                frame_img.paste(card_img, (card_x, card_y), card_img)
+                
+                draw = ImageDraw.Draw(frame_img)
+                draw_text_with_shadow_helper(draw, hook_data["badge"], W_canvas/2, 450, font_title, text_color=(251, 191, 36))
+                draw_text_with_shadow_helper(draw, hook_data["subtitle"], W_canvas/2, 530, font_subtitle, text_color=(229, 231, 235))
+                
+                remaining_secs = math.ceil((80 - i) / fps)
+                progress = (80 - i) / 80.0
+                
+                cx, cy = W_canvas/2, 1480
+                create_countdown_bell_ring(draw, cx, cy, radius=65, progress=progress, text=str(remaining_secs), font_timer=font_timer)
+                draw_text_with_shadow_helper(draw, str(remaining_secs), cx, cy, font_timer, text_color=(255, 255, 255))
+                draw_text_with_shadow_helper(draw, "Seconds left to think...", W_canvas/2, 1610, font_subtitle, text_color=(156, 163, 175))
+                
+                # Feature 1: Dynamic Animated Karaoke Subtitles
+                if vo_timings and t <= vo_timings[-1]["end"] + 0.3:
+                    render_karaoke_subtitle_overlay(
+                        draw, t, vo_timings, font_subtitle=font_subtitle,
+                        center_x=int(W_canvas / 2), pos_y=1350
+                    )
         else:
             # Full Current Affairs Style Outro Card
             t_outro = (i - 80) / fps

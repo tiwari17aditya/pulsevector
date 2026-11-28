@@ -35,7 +35,11 @@ from core.youtube_utils import (
     add_video_to_playlist
 )
 from core.tts_utils import sanitize_text_for_speech, verify_speech_points_alignment, get_ffmpeg_executable
-from core.image_utils import wrap_text, create_slide_image_file, ensure_fonts
+from core.image_utils import (
+    wrap_text, create_slide_image_file, ensure_fonts,
+    create_teaser_styled_image, verify_brainteaser_visual_boundaries
+)
+from core.teaser_card_engine import render_showcase_card, map_teaser_data_to_template
 from core.video_utils import (
     create_transition_frames, generate_countdown_sfx, merge_brainteaser_audio,
     compute_word_timings, render_karaoke_subtitle_overlay, extract_thumbnail_power_hook
@@ -617,6 +621,141 @@ class TestImageAndVideoUtils(unittest.TestCase):
             row_edge = arr[650, 150:500]
             # Since background is a flat (20,20,30), text would show as high values
             self.assertLess(np.max(row_edge), 150, f"Layout {idx} overflowed past canvas bottom!")
+
+    def test_render_showcase_card_all_archetypes(self):
+        """Verifies that render_showcase_card correctly renders 920x1060 cards across all 9 archetypes."""
+        archetypes_data = [
+            {
+                "archetype": "grid",
+                "question_header": "Find the missing number in the 3x3 grid:",
+                "series": "[1, 2, 3]\n[4, 5, 6]\n[7, 8, ?]",
+                "options": ["A. 9", "B. 10", "C. 11", "D. 12"],
+            },
+            {
+                "archetype": "detective",
+                "question_header": "Who is lying?",
+                "series": "Alex: I was at the cinema.\nBob: Alex is lying, I saw him at the diner.\nCharlie: Bob was with me.",
+                "options": ["A. Alex", "B. Bob", "C. Charlie", "D. None"],
+            },
+            {
+                "archetype": "formula",
+                "question_header": "Solve the BODMAS equation:",
+                "series": "6 + 6 × 0 + 6 ÷ 6 = ?",
+                "options": ["A. 1", "B. 7", "C. 13", "D. 0"],
+            },
+            {
+                "archetype": "sequence",
+                "question_header": "What comes next in the progression?",
+                "series": "2 -> 4 -> 8 -> 16 -> 32 -> ?",
+                "options": ["A. 48", "B. 64", "C. 72", "D. 96"],
+            },
+            {
+                "archetype": "scale",
+                "question_header": "Balance the scale equilibrium:",
+                "series": "Scale 1: 2 Apples = 1 Pineapple\nScale 2: 1 Pineapple = 3 Oranges\nScale 3: 4 Apples = ? Oranges",
+                "options": ["A. 4", "B. 5", "C. 6", "D. 8"],
+            },
+            {
+                "archetype": "oddone",
+                "question_header": "Spot the impostor:",
+                "series": "Mercury, Venus, Earth, Sirius",
+                "options": ["A. Mercury", "B. Venus", "C. Earth", "D. Sirius"],
+            },
+            {
+                "archetype": "cipher",
+                "question_header": "Decode the secret cipher:",
+                "series": "CAT = 24\nDOG = 26\nFOX = ?",
+                "options": ["A. 45", "B. 48", "C. 52", "D. 56"],
+            },
+            {
+                "archetype": "relations",
+                "question_header": "Trace the family tree:",
+                "series": "Pointing to a man, a woman said: His mother is the only daughter of my mother.",
+                "options": ["A. Son", "B. Brother", "C. Father", "D. Uncle"],
+            },
+            {
+                "archetype": "riddle",
+                "question_header": "Lateral thinking puzzle:",
+                "series": "I speak without a mouth and hear without ears. What am I?",
+                "options": ["A. Echo", "B. Shadow", "C. Wind", "D. Mirror"],
+            },
+        ]
+        
+        font_reg, font_bold = ensure_fonts(pathlib.Path("pulse_archive"))
+        for d in archetypes_data:
+            tmpl = map_teaser_data_to_template(d)
+            self.assertIn("badge", tmpl)
+            self.assertIn("accent_color", tmpl)
+            self.assertEqual(len(tmpl["options"]), 4)
+            card = render_showcase_card(d, w=920, h=1060, font_bold_path=font_bold, font_regular_path=font_reg)
+            self.assertIsInstance(card, Image.Image)
+            self.assertEqual(card.size, (920, 1060))
+            self.assertEqual(card.mode, "RGBA")
+
+    def test_create_teaser_styled_image_showcase_resolution_and_bounds(self):
+        """Verifies create_teaser_styled_image creates a 920x1060 showcase card and passes boundary checks."""
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            out_path = pathlib.Path(tmp_dir) / "test_showcase_styled.png"
+            font_reg, font_bold = ensure_fonts(pathlib.Path("pulse_archive"))
+            sample_data = {
+                "archetype": "formula",
+                "question_header": "Solve the equation:",
+                "series": "10 - 3 × 2 + 1 = ?",
+                "options": ["A. 5", "B. 15", "C. 7", "D. 9"],
+            }
+            res = create_teaser_styled_image(sample_data, font_bold, font_bold, font_reg, out_path)
+            self.assertTrue(res)
+            self.assertTrue(out_path.exists())
+            with Image.open(out_path) as im:
+                self.assertEqual(im.size, (920, 1060))
+            is_valid, report = verify_brainteaser_visual_boundaries(out_path, sample_data)
+            self.assertTrue(is_valid, f"Boundary check failed: {report}")
+
+    def test_verify_brainteaser_visual_boundaries_resolutions(self):
+        """Verifies boundary verification for 920x1060, 656x656, and invalid resolutions."""
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_p = pathlib.Path(tmp_dir)
+            p_showcase = tmp_p / "showcase.png"
+            Image.new("RGBA", (920, 1060), (0, 0, 0, 255)).save(p_showcase)
+            ok_showcase, _ = verify_brainteaser_visual_boundaries(p_showcase)
+            self.assertTrue(ok_showcase)
+
+            p_legacy = tmp_p / "legacy.png"
+            Image.new("RGBA", (656, 656), (0, 0, 0, 255)).save(p_legacy)
+            ok_legacy, _ = verify_brainteaser_visual_boundaries(p_legacy)
+            self.assertTrue(ok_legacy)
+
+            p_invalid = tmp_p / "invalid.png"
+            Image.new("RGBA", (500, 500), (0, 0, 0, 255)).save(p_invalid)
+            ok_invalid, msg = verify_brainteaser_visual_boundaries(p_invalid)
+            self.assertFalse(ok_invalid)
+            self.assertIn("Incorrect canvas resolution", msg)
+
+    def test_generate_brainteaser_thumbnail_with_showcase_card(self):
+        """Verifies thumbnail generation using 920x1060 showcase card."""
+        from brainteaser_pipeline import generate_brainteaser_thumbnail
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_root = pathlib.Path(tmp_dir)
+            t_date = datetime.datetime(2026, 11, 28)
+            y_dir = tmp_root / "2026" / "November"
+            img_dir = y_dir / "Brain_Teasers" / "Images"
+            txt_dir = y_dir / "Brain_Teasers" / "Text"
+            img_dir.mkdir(parents=True, exist_ok=True)
+            txt_dir.mkdir(parents=True, exist_ok=True)
+            
+            # 920x1060 showcase card
+            styled_img = Image.new("RGBA", (920, 1060), (15, 23, 42, 255))
+            styled_path = img_dir / "brainteaser-28nov26_styled.png"
+            styled_img.save(styled_path, "PNG")
+            
+            txt_path = txt_dir / "brainteaser-28nov26.txt"
+            txt_path.write_text("Daily Brain Teaser\n\nFind the missing value\n\n6 + 6 × 0 + 6 ÷ 6 = ?", encoding="utf-8")
+            
+            with patch("brainteaser_pipeline.ARCHIVE_DIR", tmp_root):
+                thumb_out = generate_brainteaser_thumbnail(t_date, slot=1)
+                self.assertTrue(thumb_out.exists())
+                with Image.open(thumb_out) as im:
+                    self.assertEqual(im.size, (1080, 1920))
 
 class TestPipelineEngine(unittest.TestCase):
     def test_dry_run_execution(self):
