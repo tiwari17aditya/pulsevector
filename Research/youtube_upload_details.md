@@ -203,3 +203,4 @@ This log tracks all uploaded videos, their metadata, category, related video set
 | 2026-11-29 00:04 IST | 🔥 India Test Victory #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | new_video_id_101 |
 | 2026-11-29 00:08 IST | 🔥 India Test Victory #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | new_video_id_101 |
 | 2026-11-29 00:33 IST | 🔥 India Test Victory #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | new_video_id_101 |
+| 2026-11-29 08:34 IST | Weekly Current Affairs Masterclass (23 Nov - 29 Nov 2026) | Full Revision | Education (27) | Weekly Masterclass | Linked to Playlist | Interactive Comment Posted | hhJSMIlc5KQ |

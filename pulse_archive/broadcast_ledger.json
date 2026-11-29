@@ -211,6 +211,20 @@
         "title": "Daily Brain Teaser: November 29, 2026  🧠",
         "video_url": ""
       }
+    },
+    "weekly": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-11-29T03:05:02.731843+00:00",
+        "title": "Weekly Current Affairs Masterclass (23 Nov - 29 Nov 2026) | Full Revision",
+        "video_url": "https://youtu.be/hhJSMIlc5KQ"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-11-29T03:05:04.607543+00:00",
+        "title": "Weekly Current Affairs Masterclass (23 Nov - 29 Nov 2026) | Full Revision",
+        "video_url": "https://youtu.be/hhJSMIlc5KQ"
+      }
     }
   }
 }
