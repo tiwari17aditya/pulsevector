@@ -333,6 +333,20 @@
         "title": "Daily Brain Teaser: December 02, 2026  🧠",
         "video_url": ""
       }
+    },
+    "daily": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-01T19:40:32.308662+00:00",
+        "title": "🔥 Global AI Laws  (Dec 2, 2026) #Shorts",
+        "video_url": "https://youtu.be/Mh5MFGmeuBE"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-01T19:40:34.214860+00:00",
+        "title": "🔥 Global AI Laws  (Dec 2, 2026) #Shorts",
+        "video_url": "https://youtu.be/Mh5MFGmeuBE"
+      }
     }
   }
 }
