@@ -757,6 +757,58 @@ class TestImageAndVideoUtils(unittest.TestCase):
                 with Image.open(thumb_out) as im:
                     self.assertEqual(im.size, (1080, 1920))
 
+    def test_render_showcase_card_specialized_matrix_and_dual_templates(self):
+        """Verifies Showcase v2 renderers (matrix_arrow_steps, matrix_sums, dual_progression) and long-text wrapping."""
+        font_reg, font_bold = ensure_fonts(pathlib.Path("pulse_archive"))
+        specialized_cases = [
+            (
+                "matrix_arrow_steps",
+                {
+                    "archetype": "grid",
+                    "question_header": "Complete the third row step-by-step algebraic progression:",
+                    "series": "Row 1: 3 -> 12 -> 48\nRow 2: 5 -> 20 -> 80\nRow 3: 7 -> 28 -> ?",
+                    "options": ["A. 96", "B. 104", "C. 112", "D. 128"],
+                },
+            ),
+            (
+                "matrix_sums",
+                {
+                    "archetype": "grid",
+                    "question_header": "Fill the missing cell so every row equals 15:",
+                    "series": "2 | 7 | 6 -> Sum = 15\n9 | 5 | 1 -> Sum = 15\n4 | ? | 8 -> Sum = 15",
+                    "options": ["A. 2", "B. 3", "C. 5", "D. 7"],
+                },
+            ),
+            (
+                "dual_progression",
+                {
+                    "archetype": "sequence",
+                    "question_header": "Find the missing pair in this alternating sequence:",
+                    "series": "A-2, C-4, F-8, J-16, ?",
+                    "options": ["A. O-32", "B. N-32", "C. O-24", "D. P-32"],
+                },
+            ),
+            (
+                "detective_dossier",
+                {
+                    "archetype": "detective",
+                    "question_header": "A rare diamond vanished from the vault at midnight. Based on conflicting timelines, who is lying?",
+                    "series": (
+                        "Elena: I left the gallery gates at 11:30 PM before the security alarm activated.\n"
+                        "Marcus: I saw Elena walking near the vault corridor around 11:55 PM carrying a flashlight.\n"
+                        "Viktor: Marcus and I were reviewing security cameras outside in the guardhouse from 11:15 PM to 12:15 AM."
+                    ),
+                    "options": ["A. Elena definitely", "B. Marcus definitely", "C. Viktor definitely", "D. Impossible to determine"],
+                },
+            ),
+        ]
+        for expected_type, payload in specialized_cases:
+            tmpl = map_teaser_data_to_template(payload)
+            self.assertEqual(tmpl["type"], expected_type)
+            card = render_showcase_card(payload, w=920, h=1060, font_bold_path=font_bold, font_regular_path=font_reg)
+            self.assertEqual(card.size, (920, 1060))
+            self.assertEqual(card.mode, "RGBA")
+
 class TestPipelineEngine(unittest.TestCase):
     def test_dry_run_execution(self):
         engine = PipelineEngine()

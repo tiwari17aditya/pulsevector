@@ -1095,61 +1095,51 @@ def generate_brainteaser_video(target_date, slot=1):
         frame_img = create_base_background_with_glow(W_canvas, H_canvas, t=t)
         draw_watermark_on_image(frame_img, font_bold_path)
         
-        if i < 80:
+        if i < 95:
+            is_times_up = i >= 80
             card_w, card_h = card_img.size
+            draw = ImageDraw.Draw(frame_img)
+
             if card_h > 800:
                 # Modern 920x1060 Showcase Card Layout
-                card_x = (W_canvas - card_w) // 2
-                card_y = 310
-                frame_img.paste(card_img, (card_x, card_y), card_img)
-                
-                draw = ImageDraw.Draw(frame_img)
-                draw_text_with_shadow_helper(draw, hook_data["badge"], W_canvas/2, 140, font_title, text_color=(251, 191, 36))
-                draw_text_with_shadow_helper(draw, hook_data["subtitle"], W_canvas/2, 205, font_subtitle, text_color=(229, 231, 235))
-                draw.line([(180, 255), (W_canvas - 180, 255)], fill=(255, 255, 255, 40), width=2)
-                
-                remaining_secs = math.ceil((80 - i) / fps)
-                progress = (80 - i) / 80.0
-                
-                cx, cy = W_canvas // 2, 1490
-                create_countdown_bell_ring(draw, cx, cy, radius=55, progress=progress, text=str(remaining_secs), font_timer=font_timer)
-                draw_text_with_shadow_helper(draw, str(remaining_secs), cx, cy, font_timer, text_color=(255, 255, 255))
-                draw_text_with_shadow_helper(draw, "Seconds left to think...", W_canvas/2, 1590, font_subtitle, text_color=(156, 163, 175))
-                
-                # Feature 1: Dynamic Animated Karaoke Subtitles
-                if vo_timings and t <= vo_timings[-1]["end"] + 0.3:
-                    render_karaoke_subtitle_overlay(
-                        draw, t, vo_timings, font_subtitle=font_subtitle,
-                        center_x=int(W_canvas / 2), pos_y=1400
-                    )
+                card_x, card_y = (W_canvas - card_w) // 2, 310
+                badge_y, sub_y, cx, cy, ring_r, prompt_y, kara_y = 140, 205, W_canvas // 2, 1490, 55, 1590, 1400
             else:
                 # Legacy 656x656 Card Layout
-                card_x = (W_canvas - 656) // 2
-                card_y = (H_canvas - 656) // 2
-                frame_img.paste(card_img, (card_x, card_y), card_img)
-                
-                draw = ImageDraw.Draw(frame_img)
-                draw_text_with_shadow_helper(draw, hook_data["badge"], W_canvas/2, 450, font_title, text_color=(251, 191, 36))
-                draw_text_with_shadow_helper(draw, hook_data["subtitle"], W_canvas/2, 530, font_subtitle, text_color=(229, 231, 235))
-                
+                card_x, card_y = (W_canvas - 656) // 2, (H_canvas - 656) // 2
+                badge_y, sub_y, cx, cy, ring_r, prompt_y, kara_y = 450, 530, W_canvas // 2, 1480, 65, 1610, 1350
+
+            frame_img.paste(card_img, (card_x, card_y), card_img)
+            draw_text_with_shadow_helper(draw, hook_data["badge"], W_canvas/2, badge_y, font_title, text_color=(251, 191, 36))
+            draw_text_with_shadow_helper(draw, hook_data["subtitle"], W_canvas/2, sub_y, font_subtitle, text_color=(229, 231, 235))
+            if card_h > 800:
+                draw.line([(180, 255), (W_canvas - 180, 255)], fill=(255, 255, 255, 40), width=2)
+
+            if not is_times_up:
                 remaining_secs = math.ceil((80 - i) / fps)
                 progress = (80 - i) / 80.0
-                
-                cx, cy = W_canvas/2, 1480
-                create_countdown_bell_ring(draw, cx, cy, radius=65, progress=progress, text=str(remaining_secs), font_timer=font_timer)
+                create_countdown_bell_ring(draw, cx, cy, radius=ring_r, progress=progress, text=str(remaining_secs), font_timer=font_timer)
                 draw_text_with_shadow_helper(draw, str(remaining_secs), cx, cy, font_timer, text_color=(255, 255, 255))
-                draw_text_with_shadow_helper(draw, "Seconds left to think...", W_canvas/2, 1610, font_subtitle, text_color=(156, 163, 175))
-                
-                # Feature 1: Dynamic Animated Karaoke Subtitles
-                if vo_timings and t <= vo_timings[-1]["end"] + 0.3:
-                    render_karaoke_subtitle_overlay(
-                        draw, t, vo_timings, font_subtitle=font_subtitle,
-                        center_x=int(W_canvas / 2), pos_y=1350
-                    )
+                draw_text_with_shadow_helper(draw, "Seconds left to think...", W_canvas/2, prompt_y, font_subtitle, text_color=(156, 163, 175))
+            else:
+                # 1.5s Post-Countdown Comment & Pinned Solution Callout (zero tofu ASCII/Roboto safe)
+                draw.rounded_rectangle(
+                    [(cx - 290, cy - 42), (cx + 290, cy + 42)],
+                    radius=24, fill=(239, 68, 68, 225), outline=(251, 191, 36), width=3
+                )
+                draw_text_with_shadow_helper(draw, "TIME'S UP! COMMENT A/B/C/D", cx, cy, font_subtitle, text_color=(255, 255, 255))
+                draw_text_with_shadow_helper(draw, "Solution pinned in comments!", W_canvas/2, prompt_y, font_subtitle, text_color=(56, 189, 248))
+
+            # Feature 1: Dynamic Animated Karaoke Subtitles
+            if vo_timings and t <= vo_timings[-1]["end"] + 0.3:
+                render_karaoke_subtitle_overlay(
+                    draw, t, vo_timings, font_subtitle=font_subtitle,
+                    center_x=int(W_canvas / 2), pos_y=kara_y
+                )
         else:
             # Full Current Affairs Style Outro Card
-            t_outro = (i - 80) / fps
-            alpha = min(255, int(((i - 80) / 8.0) * 255))
+            t_outro = (i - 95) / fps
+            alpha = min(255, int(((i - 95) / 6.0) * 255))
             
             card = Image.new("RGBA", (W_canvas, H_canvas), (0, 0, 0, 0))
             draw_card = ImageDraw.Draw(card)

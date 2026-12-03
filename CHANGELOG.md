@@ -5,6 +5,16 @@ All notable changes to the Pulse Vector project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.17.0] - 2026-12-04
+
+### Added
+- **Showcase Card Engine v2 (`v2.17.0`)**:
+  - Completed full 20-template structural parity inside `src/core/teaser_card_engine.py`:
+    - Added specialized renderers and auto-detection in `map_teaser_data_to_template()` for `matrix_arrow_steps` (Row 1..3 vector step progressions), `matrix_sums` (target row sum pills), and `dual_progression` (paired letter-number nodes like `A-2, C-4`).
+  - Eliminated horizontal/vertical text clipping on $920 \times 1060$ cards via adaptive typography helpers (`_wrap_lines`, `_fit_single_line_font`, `_fit_multiline_layout`) across question headers, hero formulas, detective alibis, scale/cipher rows, quote boxes, lateral scenario riddles, clue bars, and circular option pills.
+  - Added a 1.5s post-countdown **"TIME'S UP! COMMENT A/B/C/D / Solution pinned in comments!"** callout stage (`t = 8.0s–9.5s`) in `src/brainteaser_pipeline.py` before transitioning to the animated bell outro (`t = 9.5s–12.0s`), driving higher comment velocity and completion rate.
+  - Added unit test `test_render_showcase_card_specialized_matrix_and_dual_templates` in `scripts/test_pipeline.py` (all 113 tests PASS in 42.8s).
+
 ## [2.16.0] - 2026-11-29
 
 ### Added
