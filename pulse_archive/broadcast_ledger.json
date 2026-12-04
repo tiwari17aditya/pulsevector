@@ -405,6 +405,20 @@
         "title": "Daily Brain Teaser: December 04, 2026  🧠",
         "video_url": ""
       }
+    },
+    "daily": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-04T03:23:54.502817+00:00",
+        "title": "🔥 School assembly news for December 4 #Shorts",
+        "video_url": "https://youtu.be/CmYU7n0VVcQ"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-04T03:23:56.066240+00:00",
+        "title": "🔥 School assembly news for December 4 #Shorts",
+        "video_url": "https://youtu.be/CmYU7n0VVcQ"
+      }
     }
   }
 }
