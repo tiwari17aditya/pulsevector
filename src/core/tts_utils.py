@@ -30,8 +30,23 @@ def get_ffmpeg_executable() -> str:
         return which_path
     return "ffmpeg"
 
+_SPEECH_EXPANSIONS = [
+    (r"\bDec\s+(\d{1,2})\b", r"December \1"),
+    (r"\bNov\s+(\d{1,2})\b", r"November \1"),
+    (r"\bOct\s+(\d{1,2})\b", r"October \1"),
+    (r"\bSep(?:t)?\s+(\d{1,2})\b", r"September \1"),
+    (r"\bAug\s+(\d{1,2})\b", r"August \1"),
+    (r"\bFeb\s+(\d{1,2})\b", r"February \1"),
+    (r"\bJan\s+(\d{1,2})\b", r"January \1"),
+    (r"\bGovt\b", "Government"),
+    (r"\bvs\b\.?", "versus"),
+    (r"(\d+(?:\.\d+)?)\s*Cr\b", r"\1 crore"),
+    (r"(\d+(?:\.\d+)?)\s*Bn\b", r"\1 billion"),
+    (r"(\d+(?:\.\d+)?)\s*Mn\b", r"\1 million"),
+]
+
 def sanitize_text_for_speech(text: str) -> str:
-    """Clean source tags, markdown, and format numbered points for natural speech synthesis."""
+    """Clean source tags, markdown, expand compact slide shorthand, and format numbered points for natural speech."""
     if not text:
         return ""
     # Remove markdown bold/italic
@@ -40,6 +55,9 @@ def sanitize_text_for_speech(text: str) -> str:
     clean = re.sub(r"\[Source:[^\]]+\]", "", clean, flags=re.IGNORECASE).strip()
     # Replace numbers like 1. with "Point 1."
     clean = re.sub(r"^(\d+)[\.\)]\s*", r"Point \1. ", clean, flags=re.MULTILINE)
+    # Expand compact visual shorthands so Edge-TTS pronounces dates and units fluently
+    for pattern, repl in _SPEECH_EXPANSIONS:
+        clean = re.sub(pattern, repl, clean)
     # Remove extra spaces
     clean = re.sub(r"\s+", " ", clean).strip()
     return clean
@@ -95,10 +113,11 @@ def verify_speech_points_alignment(points, expected_point_count=None):
     print(f"🔍 [TTS Verification Passed] Confirmed {len(points)} speech points match visual slide content.")
     return True
 
-def generate_voiceover(points, date_str: str, output_dir: pathlib.Path, category_title: str = "DAILY CURRENT AFFAIRS", voice: str = "en-US-ChristopherNeural", rate: str = "+10%"):
+def generate_voiceover(points, date_str: str, output_dir: pathlib.Path, category_title: str = "DAILY CURRENT AFFAIRS", voice: str = "en-US-ChristopherNeural", rate: str = "+10%", page_chunks: Optional[List[List[Tuple[int, str]]]] = None):
     """
     Generates structured AI voiceover audio files for intro, per-page slides, and outro.
     Concatenates them into a full voiceover track and returns slide durations.
+    Accepts explicit `page_chunks` so voiceover duration matches dynamic slide pagination 1:1.
     """
     if not HAS_TTS:
         logging.warning("TTS dependencies missing. Skipping voiceover generation.")
@@ -119,11 +138,15 @@ def generate_voiceover(points, date_str: str, output_dir: pathlib.Path, category
         intro_text = f"Welcome to Pulse Vector. Here is your comprehensive {cat_clean} for {date_str}."
         outro_text = "Like, share, and subscribe to Pulse Vector, and don't forget to press the bell icon for daily updates."
     
-    points_per_page = 5
+    if page_chunks:
+        chunks = page_chunks
+    else:
+        points_per_page = 5
+        chunks = [points[i:i+points_per_page] for i in range(0, len(points), points_per_page)]
+
     pages_text = []
-    for i in range(0, len(points), points_per_page):
-        page_points = points[i:i+points_per_page]
-        page_str = " ".join([f"{num}. {txt}" for num, txt in page_points])
+    for page_points in chunks:
+        page_str = " ".join([f"{item[0]}. {item[1]}" for item in page_points])
         pages_text.append(page_str)
         
     audio_segments = []

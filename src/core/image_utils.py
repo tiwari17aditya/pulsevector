@@ -11,7 +11,13 @@ from concurrent.futures import ThreadPoolExecutor
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 from .config import ARCHIVE_DIR, BT_DATE_FMT
-from .content_parser import parse_teaser_content, classify_news_category, CATEGORY_PALETTES
+from .content_parser import (
+    parse_teaser_content,
+    classify_news_category,
+    CATEGORY_PALETTES,
+    SHORT_CATEGORY_TAGS,
+    condense_exam_note,
+)
 
 ROOT_DIR = pathlib.Path(__file__).resolve().parent.parent.parent
 BACKGROUNDS_DIR = ROOT_DIR / "assets" / "backgrounds"
@@ -133,6 +139,277 @@ def wrap_text(text: str, font: ImageFont.ImageFont, max_width: int) -> List[str]
             lines.append(' '.join(current_line))
     return lines
 
+SLIDE_FONT_STEPS_9_16 = (36, 33, 30)   # Strictly enforces >= 30pt naked-eye readability on mobile
+SLIDE_FONT_STEPS_16_9 = (34, 31, 28)   # Strictly enforces >= 28pt readability on 16:9 screens
+
+
+def _get_slide_box_spec(active_style: str, is_widescreen: bool) -> Dict[str, Any]:
+    """Single source of truth for bounded content boxes, safe margins, and typography floors."""
+    if is_widescreen:
+        return {
+            "W": 1920, "H": 1080,
+            "start_y": 155, "safe_bottom_y": 965, "available_height": 810,
+            "badge_x": 105, "divider_x": 148, "text_x": 172, "card_right_safe": 1810,
+            "max_text_width": 1638, "spot_right": 1825,
+            "min_gap": 22, "max_gap": 120,
+            "font_steps": SLIDE_FONT_STEPS_16_9,
+            "font_floor": SLIDE_FONT_STEPS_16_9[-1],
+        }
+    if active_style == "split_pane":
+        return {
+            "W": 1080, "H": 1920,
+            "start_y": 650, "safe_bottom_y": 1650, "available_height": 1000,
+            "badge_x": 132, "divider_x": 174, "text_x": 198, "card_right_safe": 955,
+            "max_text_width": 757, "spot_right": 970,
+            "min_gap": 26, "max_gap": 95,
+            "font_steps": SLIDE_FONT_STEPS_9_16,
+            "font_floor": SLIDE_FONT_STEPS_9_16[-1],
+        }
+    return {
+        "W": 1080, "H": 1920,
+        "start_y": 370, "safe_bottom_y": 1650, "available_height": 1280,
+        "badge_x": 132, "divider_x": 174, "text_x": 198, "card_right_safe": 955,
+        "max_text_width": 757, "spot_right": 970,
+        "min_gap": 28, "max_gap": 115,
+        "font_steps": SLIDE_FONT_STEPS_9_16,
+        "font_floor": SLIDE_FONT_STEPS_9_16[-1],
+    }
+
+
+def _load_slide_font(font_path: Optional[pathlib.Path], size: int) -> ImageFont.ImageFont:
+    try:
+        if font_path and font_path.exists():
+            return ImageFont.truetype(str(font_path), size)
+    except Exception:
+        pass
+    return ImageFont.load_default()
+
+
+def _wrap_first_and_rest_lines(
+    text: str,
+    font_regular: ImageFont.ImageFont,
+    font_bold: ImageFont.ImageFont,
+    first_line_max_w: int,
+    rest_line_max_w: int,
+) -> Tuple[List[str], Optional[int]]:
+    """
+    Wraps text accurately when Line 1 has a smaller width budget (e.g. after [TECH] inline tag)
+    and highlights a leading 'Topic:' prefix (<= 38 chars) in bold.
+    Returns (lines, bold_prefix_len_on_line1).
+    """
+    bold_prefix_len: Optional[int] = None
+    colon_idx = text.find(":")
+    if 2 <= colon_idx <= 38 and "http" not in text[:colon_idx].lower():
+        bold_prefix_len = colon_idx + 1
+
+    words = text.split()
+    if not words:
+        return [""], None
+
+    lines: List[str] = []
+    cur_words: List[str] = []
+    cur_char_end = 0
+
+    def _measure_line(words_list: List[str], start_offset: int) -> float:
+        line_str = " ".join(words_list)
+        if bold_prefix_len and start_offset < bold_prefix_len:
+            split_at = max(0, min(len(line_str), bold_prefix_len - start_offset))
+            part_b = line_str[:split_at]
+            part_r = line_str[split_at:]
+            return font_bold.getlength(part_b) + font_regular.getlength(part_r)
+        return font_regular.getlength(line_str)
+
+    line_start_offset = 0
+    for word in words:
+        max_w = first_line_max_w if len(lines) == 0 else rest_line_max_w
+        candidate = cur_words + [word]
+        if _measure_line(candidate, line_start_offset) <= max_w or not cur_words:
+            cur_words = candidate
+        else:
+            finished = " ".join(cur_words)
+            lines.append(finished)
+            line_start_offset += len(finished) + 1
+            cur_words = [word]
+    if cur_words:
+        lines.append(" ".join(cur_words))
+    return lines, bold_prefix_len
+
+
+def _compute_slide_layout(
+    page_points: List[Tuple],
+    active_style: str,
+    is_widescreen: bool,
+    font_regular_path: pathlib.Path,
+    font_bold_path: pathlib.Path,
+) -> Dict[str, Any]:
+    """
+    Fits page_points into the bounded slide content area using only readable font sizes
+    (>= 30pt on 9:16 mobile, >= 28pt on 16:9). Returns fits=False if reflow pagination is needed.
+    """
+    spec = _get_slide_box_spec(active_style, is_widescreen)
+    prepared: List[Tuple[int, str, Optional[str], str, Dict[str, Any]]] = []
+    for item in page_points:
+        num = item[0]
+        raw_text = str(item[1])
+        explicit_source = item[2] if len(item) >= 3 else None
+        source_name = explicit_source
+        source_match = re.search(r"\[Source:\s*([^\]]+)\]", raw_text, re.IGNORECASE)
+        if source_match:
+            source_name = source_match.group(1).strip()
+            raw_text = raw_text.replace(source_match.group(0), "").strip()
+        clean_pt = condense_exam_note(raw_text)
+        cat_name = classify_news_category(clean_pt)
+        cat_palette = CATEGORY_PALETTES.get(cat_name, CATEGORY_PALETTES["GLOBAL"])
+        prepared.append((num, clean_pt, source_name, cat_name, cat_palette))
+
+    selected = None
+    for font_sz in spec["font_steps"]:
+        font_reg = _load_slide_font(font_regular_path, font_sz)
+        font_bld = _load_slide_font(font_bold_path, font_sz)
+        line_spacing = int(font_sz * 1.32)
+
+        wrapped_items = []
+        total_text_height = 0
+        for num, clean_pt, source_name, cat_name, cat_palette in prepared:
+            short_tag = SHORT_CATEGORY_TAGS.get(cat_name, cat_name[:4])
+            tag_prefix = f"[{short_tag}] "
+            tag_w = int(font_bld.getlength(tag_prefix)) if active_style == "inline_tag" else 0
+            first_w = max(220, spec["max_text_width"] - tag_w - 6)
+            lines, bold_prefix_len = _wrap_first_and_rest_lines(
+                clean_pt, font_reg, font_bld, first_line_max_w=first_w, rest_line_max_w=spec["max_text_width"]
+            )
+            item_height = len(lines) * line_spacing
+            wrapped_items.append({
+                "num": num,
+                "lines": lines,
+                "source_name": source_name,
+                "cat_name": cat_name,
+                "short_tag": short_tag,
+                "tag_prefix": tag_prefix,
+                "tag_w": tag_w,
+                "cat_palette": cat_palette,
+                "item_height": item_height,
+                "bold_prefix_len": bold_prefix_len,
+            })
+            total_text_height += item_height
+
+        min_required_gaps = max(0, len(wrapped_items) - 1) * spec["min_gap"]
+        fits = (total_text_height + min_required_gaps) <= spec["available_height"]
+        remaining_h = spec["available_height"] - total_text_height
+        if len(wrapped_items) > 1:
+            raw_gap = remaining_h // (len(wrapped_items) - 1)
+            item_gap = max(spec["min_gap"], min(spec["max_gap"], raw_gap))
+        else:
+            item_gap = 32
+
+        selected = {
+            "spec": spec,
+            "font_sz": font_sz,
+            "font_reg": font_reg,
+            "font_bld": font_bld,
+            "line_spacing": line_spacing,
+            "item_gap": item_gap,
+            "wrapped_items": wrapped_items,
+            "total_text_height": total_text_height,
+            "fits": fits,
+        }
+        if fits:
+            break
+
+    return selected
+
+
+def paginate_points_for_slides(
+    points: List[Tuple],
+    active_style: str,
+    is_widescreen: bool,
+    font_regular_path: pathlib.Path,
+    font_bold_path: pathlib.Path,
+    max_per_page: int = 5,
+) -> List[List[Tuple]]:
+    """
+    Dynamically splits points across slides so every slide stays within bounded margins
+    with zero overlap and strictly maintains the naked-eye readability font floor (>= 30pt / 28pt).
+    """
+    if not points:
+        return []
+    pages: List[List[Tuple]] = []
+    idx = 0
+    n = len(points)
+    while idx < n:
+        chosen = points[idx : idx + 1]
+        for k in range(min(max_per_page, n - idx), 0, -1):
+            candidate = points[idx : idx + k]
+            layout = _compute_slide_layout(candidate, active_style, is_widescreen, font_regular_path, font_bold_path)
+            if layout["fits"] or k == 1:
+                chosen = candidate
+                break
+        pages.append(chosen)
+        idx += len(chosen)
+    return pages
+
+
+def verify_slide_visual_boundaries(
+    page_points: List[Tuple],
+    active_style: str,
+    is_widescreen: bool,
+    font_regular_path: pathlib.Path,
+    font_bold_path: pathlib.Path,
+) -> Tuple[bool, str, Dict[str, Any]]:
+    """
+    Verifies horizontal bounds, vertical footer clearance, non-overlap, and naked-eye font floor.
+    """
+    layout = _compute_slide_layout(page_points, active_style, is_widescreen, font_regular_path, font_bold_path)
+    spec = layout["spec"]
+    font_sz = layout["font_sz"]
+    font_reg = layout["font_reg"]
+    font_bld = layout["font_bld"]
+
+    y_cursor = spec["start_y"]
+    prev_bottom = None
+    has_overlap = False
+    max_x_reached = 0.0
+
+    for item in layout["wrapped_items"]:
+        top_pad = 10 if active_style == "spotlight" else 0
+        bot_pad = 10 if active_style == "spotlight" else 0
+        box_top = y_cursor - top_pad
+        if prev_bottom is not None and box_top < prev_bottom:
+            has_overlap = True
+        prev_bottom = y_cursor + item["item_height"] + bot_pad
+
+        for l_idx, line in enumerate(item["lines"]):
+            prefix_w = item["tag_w"] if (l_idx == 0 and active_style == "inline_tag") else 0
+            line_w = prefix_w + font_bld.getlength(line)  # worst-case width bound
+            max_x_reached = max(max_x_reached, spec["text_x"] + line_w)
+
+        y_cursor += item["item_height"] + layout["item_gap"]
+
+    last_content_y = prev_bottom if prev_bottom is not None else spec["start_y"]
+    overflow_v = last_content_y > spec["safe_bottom_y"]
+    overflow_h = max_x_reached > (spec["card_right_safe"] + 18)  # 18px kerning tolerance vs worst-case bold width
+    below_floor = font_sz < spec["font_floor"]
+
+    passed = (not overflow_v) and (not overflow_h) and (not has_overlap) and (not below_floor)
+    telemetry = {
+        "font_sz": font_sz,
+        "font_floor": spec["font_floor"],
+        "max_x": round(max_x_reached, 1),
+        "card_right_safe": spec["card_right_safe"],
+        "last_y": round(last_content_y, 1),
+        "safe_bottom_y": spec["safe_bottom_y"],
+        "has_overlap": has_overlap,
+        "overflow_v": overflow_v,
+        "overflow_h": overflow_h,
+    }
+    report = (
+        f"Slide check ({active_style}, {'16:9' if is_widescreen else '9:16'}): "
+        f"font={font_sz}pt (>={spec['font_floor']}pt), max_x={telemetry['max_x']}/{spec['card_right_safe']}, "
+        f"last_y={telemetry['last_y']}/{spec['safe_bottom_y']}, overlap={has_overlap}"
+    )
+    return passed, report, telemetry
+
+
 def create_slide_image_file(
     date_str: str,
     page_points: List[Tuple[int, str]],
@@ -150,8 +427,9 @@ def create_slide_image_file(
     is_widescreen = (aspect_ratio == "16:9")
     W, H = (1920, 1080) if is_widescreen else (1080, 1920)
     
-    # Clean category and date strings
+    # Clean & condense header date ('04 DECEMBER 2026' -> '04 DEC 2026')
     clean_date = re.sub(r"^[\(\:\-\s]+|[\)\:\-\s]+$", "", date_str).strip()
+    clean_date_compact = condense_exam_note(clean_date).upper() if clean_date else ""
     clean_cat = category_title.strip()
     
     # Resolve dynamic daily layout style
@@ -166,25 +444,31 @@ def create_slide_image_file(
         except Exception:
             pass
         active_style = get_daily_layout_style(parsed_d)
-    
+
+    layout = _compute_slide_layout(page_points, active_style, is_widescreen, font_regular_path, font_bold_path)
+    spec = layout["spec"]
+    wrapped_items = layout["wrapped_items"]
+    font_body = layout["font_reg"]
+    font_body_bold = layout["font_bld"]
+    line_spacing = layout["line_spacing"]
+    item_gap = layout["item_gap"]
+
     # Determine background category: strictly locked to the TOP point on this page
-    if page_points:
-        lead_point_text = page_points[0][1]
-        dominant_cat = classify_news_category(lead_point_text)
+    if wrapped_items:
+        dominant_cat = wrapped_items[0]["cat_name"]
     else:
         dominant_cat = "GLOBAL"
 
     # 1. Background & Base Card Layer
     if active_style == "split_pane" and not is_widescreen:
-        # Split-Screen Dual Pane Layout (Adda247 educational capsule style)
         image = Image.new("RGBA", (W, H), (11, 15, 25, 255))
         draw_glow = ImageDraw.Draw(image)
         draw_glow.ellipse([(-200, -200), (600, 600)], fill=(6, 182, 212, 70))
         draw_glow.ellipse([(600, 700), (1400, 1500)], fill=(124, 58, 237, 60))
         image = image.filter(ImageFilter.GaussianBlur(180))
 
-        # Top Photo Box (framed photograph container with lead category photo)
-        photo_w, photo_h = 920, 500
+        # Top Photo Box (400px tall, Y: 195..595) to give generous room for readable exam notes below
+        photo_w, photo_h = 920, 400
         top_photo = load_thematic_background(dominant_cat, (photo_w, photo_h), custom_bg_path=background_image_path, darken_factor=0.35)
         if not top_photo:
             top_photo = Image.new("RGBA", (photo_w, photo_h), (30, 41, 59, 255))
@@ -192,33 +476,24 @@ def create_slide_image_file(
         mask = Image.new("L", (photo_w, photo_h), 0)
         mask_draw = ImageDraw.Draw(mask)
         mask_draw.rounded_rectangle([(0, 0), (photo_w, photo_h)], radius=24, fill=255)
-        image.paste(top_photo, (80, 200), mask)
+        image.paste(top_photo, (80, 195), mask)
         
         draw_img = ImageDraw.Draw(image)
-        draw_img.rounded_rectangle([(80, 200), (1000, 700)], radius=24, outline=(255, 255, 255, 40), width=2)
+        draw_img.rounded_rectangle([(80, 195), (1000, 595)], radius=24, outline=(255, 255, 255, 40), width=2)
         
-        # Category badge on photo
         cat_pal = CATEGORY_PALETTES.get(dominant_cat, CATEGORY_PALETTES["GLOBAL"])
-        try:
-            f_cat_badge = ImageFont.truetype(str(font_bold_path), 20)
-        except Exception:
-            f_cat_badge = ImageFont.load_default()
+        f_cat_badge = _load_slide_font(font_bold_path, 20)
         bbox_pcat = draw_img.textbbox((0, 0), dominant_cat, font=f_cat_badge)
-        pcat_w = (bbox_pcat[2] - bbox_pcat[0]) + 20
-        draw_img.rounded_rectangle([(105, 645), (105 + pcat_w, 680)], radius=8, fill=(15, 23, 42, 220), outline=cat_pal["pill_border"], width=1)
-        draw_img.text((115, 652), dominant_cat, font=f_cat_badge, fill=cat_pal["text_color"])
+        pcat_w = (bbox_pcat[2] - bbox_pcat[0]) + 22
+        draw_img.rounded_rectangle([(105, 542), (105 + pcat_w, 577)], radius=8, fill=(15, 23, 42, 220), outline=cat_pal["pill_border"], width=1)
+        draw_img.text((116, 549), dominant_cat, font=f_cat_badge, fill=cat_pal["text_color"])
 
-        # Bottom Glassmorphic card for exam points
+        # Bottom Glassmorphic card (Y: 618..1760)
         card = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         draw_card = ImageDraw.Draw(card)
-        draw_card.rounded_rectangle([(80, 730), (1000, 1760)], radius=35, fill=(15, 23, 42, 195), outline=(255, 255, 255, 35), width=2)
+        draw_card.rounded_rectangle([(80, 618), (1000, 1760)], radius=35, fill=(15, 23, 42, 200), outline=(255, 255, 255, 35), width=2)
         image.alpha_composite(card)
-        
-        start_y = 770
-        available_height = 920
-        line_spacing = 42
     else:
-        # Full-Bleed Thematic Background with Darkening Scrim (Spotlight, Minimalist, Inline Tag)
         thematic_bg = load_thematic_background(dominant_cat, (W, H), custom_bg_path=background_image_path)
         if thematic_bg:
             image = thematic_bg
@@ -243,24 +518,16 @@ def create_slide_image_file(
         draw_card.rounded_rectangle(
             card_box,
             radius=35 if is_widescreen else 40,
-            fill=(15, 23, 42, 175),
+            fill=(15, 23, 42, 180),
             outline=(255, 255, 255, 35),
             width=2
         )
         image.alpha_composite(card)
-        
-        start_y = 155 if is_widescreen else 380
-        available_height = 820 if is_widescreen else 1240
-        line_spacing = 42 if is_widescreen else 50
     
     # Subtle Watermark
     watermark_canvas = Image.new("RGBA", (2400, 2400), (0, 0, 0, 0))
     watermark_draw = ImageDraw.Draw(watermark_canvas)
-    try:
-        font_watermark = ImageFont.truetype(str(font_bold_path), 150)
-    except Exception:
-        font_watermark = ImageFont.load_default()
-        
+    font_watermark = _load_slide_font(font_bold_path, 150)
     watermark_draw.text((1200, 1200), "PULSE VECTOR", font=font_watermark, fill=(255, 255, 255, 6), anchor="mm")
     rotated_watermark = watermark_canvas.rotate(40, resample=Image.BICUBIC)
     if is_widescreen:
@@ -268,123 +535,101 @@ def create_slide_image_file(
     else:
         image.paste(rotated_watermark, (-560, -140), rotated_watermark)
     
-    # Typography Setup
-    try:
-        font_logo = ImageFont.truetype(str(font_bold_path), 26)
-        font_title = ImageFont.truetype(str(font_bold_path), 44)
-        font_subtitle = ImageFont.truetype(str(font_regular_path), 30)
-        font_body = ImageFont.truetype(str(font_regular_path), 34 if is_widescreen else 38)
-        font_badge = ImageFont.truetype(str(font_bold_path), 40)
-        font_footer = ImageFont.truetype(str(font_regular_path), 26)
-    except Exception:
-        font_logo = font_title = font_subtitle = font_body = font_badge = font_footer = ImageFont.load_default()
+    font_logo = _load_slide_font(font_bold_path, 26)
+    font_title = _load_slide_font(font_bold_path, 44)
+    font_subtitle = _load_slide_font(font_regular_path, 30)
+    font_badge = _load_slide_font(font_bold_path, min(40, layout["font_sz"] + 4))
+    font_footer = _load_slide_font(font_regular_path, 26)
     
     draw = ImageDraw.Draw(image)
     
     # Header Branding
+    hdr_date = clean_date_compact or clean_date
     if is_widescreen:
         draw.text((100, 75), "P U L S E   V E C T O R", font=font_logo, fill=(255, 255, 255, 80))
-        date_width = draw.textlength(clean_date, font=font_subtitle)
-        draw.text((1820 - date_width, 72), clean_date, font=font_subtitle, fill=(156, 163, 175, 255))
+        date_width = draw.textlength(hdr_date, font=font_subtitle)
+        draw.text((1820 - date_width, 72), hdr_date, font=font_subtitle, fill=(156, 163, 175, 255))
         draw.text((960, 90), clean_cat, font=font_title, fill=(255, 255, 255, 255), anchor="mm")
         draw.line([(100, 130), (1820, 130)], fill=(255, 255, 255, 25), width=1)
     elif active_style == "split_pane":
-        draw.text((140, 95), "P U L S E   V E C T O R", font=font_logo, fill=(255, 255, 255, 80))
-        date_width = draw.textlength(clean_date, font=font_subtitle)
-        draw.text((940 - date_width, 92), clean_date, font=font_subtitle, fill=(156, 163, 175, 255))
-        draw.text((540, 145), clean_cat, font=font_title, fill=(255, 255, 255, 255), anchor="mm")
-        draw.line([(140, 180), (940, 180)], fill=(255, 255, 255, 25), width=1)
+        draw.text((140, 90), "P U L S E   V E C T O R", font=font_logo, fill=(255, 255, 255, 80))
+        date_width = draw.textlength(hdr_date, font=font_subtitle)
+        draw.text((940 - date_width, 87), hdr_date, font=font_subtitle, fill=(156, 163, 175, 255))
+        draw.text((540, 142), clean_cat, font=font_title, fill=(255, 255, 255, 255), anchor="mm")
+        draw.line([(140, 176), (940, 176)], fill=(255, 255, 255, 25), width=1)
     else:
-        draw.text((140, 215), "P U L S E   V E C T O R", font=font_logo, fill=(255, 255, 255, 80))
-        date_width = draw.textlength(clean_date, font=font_subtitle)
-        draw.text((940 - date_width, 212), clean_date, font=font_subtitle, fill=(156, 163, 175, 255))
-        draw.text((540, 285), clean_cat, font=font_title, fill=(255, 255, 255, 255), anchor="mm")
-        draw.line([(140, 335), (940, 335)], fill=(255, 255, 255, 25), width=1)
-    
-    # Points Layout (5 per page)
-    max_text_width = 1620 if is_widescreen else 690
-    
-    wrapped_items = []
-    total_text_height = 0
-    for item in page_points:
-        if len(item) >= 3:
-            num, text, explicit_source = item[0], item[1], item[2]
-        else:
-            num, text = item[0], item[1]
-            explicit_source = None
-            
-        source_name = explicit_source
-        source_match = re.search(r"\[Source:\s*([^\]]+)\]", text, re.IGNORECASE)
-        if source_match:
-            source_name = source_match.group(1).strip()
-            text = text.replace(source_match.group(0), "").strip()
-            
-        cat_name = classify_news_category(text)
-        cat_palette = CATEGORY_PALETTES.get(cat_name, CATEGORY_PALETTES["GLOBAL"])
+        draw.text((140, 212), "P U L S E   V E C T O R", font=font_logo, fill=(255, 255, 255, 80))
+        date_width = draw.textlength(hdr_date, font=font_subtitle)
+        draw.text((940 - date_width, 209), hdr_date, font=font_subtitle, fill=(156, 163, 175, 255))
+        draw.text((540, 282), clean_cat, font=font_title, fill=(255, 255, 255, 255), anchor="mm")
+        draw.line([(140, 332), (940, 332)], fill=(255, 255, 255, 25), width=1)
         
-        lines = wrap_text(text, font_body, max_text_width)
-        item_height = len(lines) * line_spacing
-        wrapped_items.append((num, lines, source_name, cat_name, cat_palette, item_height))
-        total_text_height += item_height
-        
-    remaining_height = available_height - total_text_height
-    if len(page_points) > 1:
-        item_gap = remaining_height // (len(page_points) - 1)
-        item_gap = max(18 if is_widescreen else 28, min(140 if is_widescreen else 120, item_gap))
-    else:
-        item_gap = 30 if is_widescreen else 40
-        
-    current_y = start_y
-    badge_x = 100 if is_widescreen else 140
-    divider_x = 145 if is_widescreen else 185
-    text_x = 170 if is_widescreen else 210
-    
+    current_y = spec["start_y"]
+    badge_x = spec["badge_x"]
+    divider_x = spec["divider_x"]
+    text_x = spec["text_x"]
     active_idx_target = active_point_idx if active_point_idx is not None else 0
 
-    for idx, (num, lines, source_name, cat_name, cat_palette, item_height) in enumerate(wrapped_items):
-        accent_col = cat_palette["text_color"]
+    for idx, item in enumerate(wrapped_items):
+        num = item["num"]
+        lines = item["lines"]
+        accent_col = item["cat_palette"]["text_color"]
+        item_height = item["item_height"]
+        bold_prefix_len = item["bold_prefix_len"]
         badge_text = str(num)
-        
+
         is_spotlight_active = (active_style == "spotlight" and (idx == active_idx_target))
-        
         if active_style == "spotlight":
-            # Spotlight: glowing focus box, white text, dimmed inactive points (NO 'ACTIVE' text!)
             if is_spotlight_active:
-                spot_box = [(badge_x - 30, current_y - 12), (W - 100, current_y + item_height + 12)]
+                spot_box = [(badge_x - 26, current_y - 10), (spec["spot_right"], current_y + item_height + 10)]
                 draw.rounded_rectangle(spot_box, radius=18, fill=(30, 41, 59, 230), outline=(*accent_col[:3], 180), width=2)
                 num_col = accent_col
                 div_col = (*accent_col[:3], 200)
                 text_col = (255, 255, 255, 255)
+                bold_col = accent_col
             else:
-                num_col = (100, 116, 139, 120)
-                div_col = (255, 255, 255, 30)
-                text_col = (148, 163, 184, 110)
+                num_col = (100, 116, 139, 140)
+                div_col = (255, 255, 255, 35)
+                text_col = (180, 192, 208, 170)
+                bold_col = (203, 213, 225, 185)
         else:
             num_col = accent_col
             div_col = (*accent_col[:3], 140)
             text_col = (243, 244, 246, 255)
+            bold_col = (255, 255, 255, 255)
             
-        # Vertically centered number badge & symmetrical divider line
         center_y = current_y + (item_height / 2)
         draw.text((badge_x, center_y), badge_text, font=font_badge, fill=num_col, anchor="mm")
-        div_top = current_y + 4
-        div_bot = current_y + item_height - 4
-        draw.line([(divider_x, div_top), (divider_x, div_bot)], fill=div_col, width=2)
-        
-        if active_style == "inline_tag" and lines:
-            # Inline category tag on first line (zero pills below!)
-            first_line = lines[0]
-            tag_prefix = f"[{cat_name}] "
-            draw.text((text_x, current_y), tag_prefix, font=font_body, fill=accent_col)
-            tag_w = draw.textlength(tag_prefix, font=font_body)
-            draw.text((text_x + tag_w, current_y), first_line, font=font_body, fill=text_col)
-            for l_idx in range(1, len(lines)):
-                draw.text((text_x, current_y + (l_idx * line_spacing)), lines[l_idx], font=font_body, fill=text_col)
-        else:
-            for l_idx, line in enumerate(lines):
-                draw.text((text_x, current_y + (l_idx * line_spacing)), line, font=font_body, fill=text_col)
-                
-        # Category pills below points are completely removed in all styles!
+        draw.line([(divider_x, current_y + 4), (divider_x, current_y + item_height - 4)], fill=div_col, width=2)
+
+        char_cursor = 0
+        for l_idx, line in enumerate(lines):
+            draw_x = text_x
+            line_y = current_y + (l_idx * line_spacing)
+            if l_idx == 0 and active_style == "inline_tag":
+                tag_prefix = item["tag_prefix"]
+                draw.text((draw_x, line_y), tag_prefix, font=font_body_bold, fill=accent_col)
+                draw_x += item["tag_w"]
+
+            if bold_prefix_len and char_cursor < bold_prefix_len:
+                split_at = max(0, min(len(line), bold_prefix_len - char_cursor))
+                part_b = line[:split_at]
+                part_r = line[split_at:]
+                if part_b:
+                    draw.text((draw_x, line_y), part_b, font=font_body_bold, fill=bold_col)
+                    draw_x += draw.textlength(part_b, font=font_body_bold)
+                if part_r:
+                    draw.text((draw_x, line_y), part_r, font=font_body, fill=text_col)
+            else:
+                draw.text((draw_x, line_y), line, font=font_body, fill=text_col)
+
+            char_cursor += len(line) + 1
+
+        # Subtle divider rule between non-spotlight points for a polished document look
+        if active_style != "spotlight" and idx < len(wrapped_items) - 1:
+            sep_y = current_y + item_height + (item_gap // 2)
+            draw.line([(text_x, sep_y), (spec["card_right_safe"], sep_y)], fill=(255, 255, 255, 18), width=1)
+
         current_y += item_height + item_gap
             
     # Page Footer

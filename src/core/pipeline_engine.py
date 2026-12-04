@@ -15,7 +15,7 @@ from typing import List, Optional, Dict, Any
 from .config import ARCHIVE_DIR, BT_DATE_FMT
 from .stage_interfaces import ContentPayload, SlidePayload, AudioPayload, VideoPayload, PublishResult
 from .content_parser import (
-    parse_news_content, parse_teaser_content,
+    parse_news_content, parse_teaser_content, find_meta_fluff_issues,
     ContentValidationError, validate_content_payload, assert_content_valid_for_upload
 )
 from .genai_utils import (
@@ -24,7 +24,8 @@ from .genai_utils import (
 )
 from .image_utils import (
     ensure_fonts, create_slide_image_file, create_teaser_plain_image,
-    create_teaser_styled_image, parse_teaser_file
+    create_teaser_styled_image, parse_teaser_file, get_daily_layout_style,
+    paginate_points_for_slides, verify_slide_visual_boundaries
 )
 from .video_utils import (
     download_audio_library, get_random_audio_track, merge_audio_video,
@@ -119,28 +120,29 @@ class PipelineEngine:
             news_context = get_news_search_results(search_query)
             
             ca_prompt_specific = (
-                f"Today is {date_str}. CRITICAL INSTRUCTION: You MUST generate EXACTLY 15 numbered points of daily current affairs for today. "
-                f"DO NOT generate fewer than 15 points under any circumstances. If news headlines from context are fewer than 15, "
-                f"supplement with major national, international, business, technology, defense, and environmental developments for this date. "
-                f"DO NOT write apologies, explanatory notes, or disclaimers about context constraints. "
-                f"Provide clean numbered points 1 to 15, each with [Source: Publisher Name]. {ca_prompt}"
+                f"Today is {date_str}. CRITICAL INSTRUCTION: Generate EXACTLY 15 numbered points of Daily Current Affairs. "
+                f"ACT LIKE A TOP EXAM STUDENT WRITING ULTRA-CRISP FLASH NOTES (10-16 words max, <= 100 chars per point before [Source: ...]). "
+                f"FORMAT: `[Topic/Entity]: [Concrete Action, Bill, Number, %, Rank, or Location] ([Short Date]) [Source: Publisher]`. "
+                f"STRICTLY FORBIDDEN: Empty roundup fluff like 'releases school assembly news', 'spotlights trade agreements', or 'outlines updates'. "
+                f"Use Google Search grounding + provided RSS items to verify real, specific events and numbers for {date_str}. "
+                f"Use compact shorthand (`Dec 4`, `RBI`, `SC`, `Govt`, `%`, `Cr`, `Bn`).\n{ca_prompt}"
             )
             ca_content = generate_content(client, 'gemini-2.5-flash', ca_prompt_specific, news_context)
             payload = parse_news_content(ca_content, "daily", target_date, paths["text_file"])
             
-            # Self-healing retry if points < 15 or quality gate fails
+            # Self-healing retry if points < 15, quality gate fails, or vague meta-fluff detected
             retry_count = 0
-            while (len(payload.points) < 15 or validate_content_payload(payload)) and retry_count < 2:
+            while (len(payload.points) < 15 or validate_content_payload(payload) or find_meta_fluff_issues(payload)) and retry_count < 2:
                 retry_count += 1
-                print(f"⚠️ [Quality Check] Daily content generated only {len(payload.points)} points or failed quality check. Retrying with Google Search grounding (Attempt {retry_count}/2)...")
+                fluff_reason = "; ".join(find_meta_fluff_issues(payload))
+                print(f"⚠️ [Quality Check] Daily content issue (pts={len(payload.points)}, fluff={fluff_reason or 'none'}). Retrying with live Google Search grounding ({retry_count}/2)...")
                 retry_prompt = (
-                    f"CRITICAL OVERRIDE: Your previous attempt produced only {len(payload.points)} points. "
-                    f"You MUST generate EXACTLY 15 numbered points for Daily Current Affairs ({date_str}). "
-                    f"Cover National, International, Economy, Tech, and Sports. "
-                    f"Under NO circumstances should you include any apology, note, or disclaimer. "
-                    f"Every point must end with [Source: Publisher Name].\n{ca_prompt}"
+                    f"CRITICAL OVERRIDE: Previous output failed quality check ({fluff_reason or f'only {len(payload.points)} points'}). "
+                    f"Use Google Search to retrieve 15 REAL, VERIFIED, SPECIFIC news events for {date_str} across India Policy/Bills/SC, RBI/Economy, ISRO/Tech/Defence, Foreign Diplomacy, and Sports/Environment. "
+                    f"Write 10-16 word student exam flash-notes containing HARD FACTS (numbers, %, bill names, institutions, appointees, dates like 'Dec 4'). "
+                    f"ZERO generic roundup commentary. Every point MUST end with [Source: Publisher Name].\n{ca_prompt}"
                 )
-                ca_content = generate_content(client, 'gemini-2.5-flash', retry_prompt, context_data="")
+                ca_content = generate_content(client, 'gemini-2.5-flash', retry_prompt, context_data="", allow_grounding=True)
                 payload = parse_news_content(ca_content, "daily", target_date, paths["text_file"])
                 
             val_errors = validate_content_payload(payload)
@@ -234,20 +236,27 @@ class PipelineEngine:
             cat_title = "MONTHLY CURRENT AFFAIRS"
             
         ar = aspect_ratio or ("9:16" if content_type == "daily" else "16:9")
-        points_per_page = 5
-        total_pages = (len(points) + points_per_page - 1) // points_per_page
+        is_widescreen = (ar == "16:9")
         
         # Resolve dynamic layout approach for daily videos (or widescreen minimalist for masterclasses)
-        layout_style = "auto"
-        if content_type == "daily":
-            from .image_utils import get_daily_layout_style
+        layout_style = "minimalist" if is_widescreen else "auto"
+        if content_type == "daily" and not is_widescreen:
             layout_style = get_daily_layout_style(target_date.date() if hasattr(target_date, "date") else target_date)
             print(f"🎨 [Daily Layout Mode] Dynamic approach selected: '{layout_style.upper()}' (locked to top headline background)")
+
+        # Dynamically paginate points so every slide satisfies readability floor (>=30pt/28pt) & zero overlap
+        pages = paginate_points_for_slides(points, layout_style, is_widescreen, font_regular, font_bold, max_per_page=5)
+        total_pages = len(pages)
+
+        # Remove stale page files so slide count changes cleanly without orphan trailing slides
+        for old_page in images_dir.glob(f"{paths['tag']}_page-*.png"):
+            try:
+                old_page.unlink()
+            except Exception:
+                pass
         
         generated_slides = []
-        for i in range(0, len(points), points_per_page):
-            page_points = points[i:i+points_per_page]
-            page_num = (i // points_per_page) + 1
+        for page_num, page_points in enumerate(pages, 1):
             out_path = images_dir / f"{paths['tag']}_page-{page_num}.png"
             create_slide_image_file(
                 date_header, page_points, page_num, total_pages,
@@ -255,6 +264,9 @@ class PipelineEngine:
                 aspect_ratio=ar,
                 layout_style=layout_style
             )
+            ok_bounds, bound_msg, _ = verify_slide_visual_boundaries(page_points, layout_style, is_widescreen, font_regular, font_bold)
+            if not ok_bounds:
+                logging.warning(f"  └─ ⚠️ Slide {page_num} boundary notice: {bound_msg}")
             generated_slides.append(out_path)
             
         # Generate Brain Teaser Images if Daily
@@ -350,7 +362,16 @@ class PipelineEngine:
         # anim_frames set to empty list so main video compiles clean without legacy card
         anim_frames = []
         
-        # 3. Voiceover & Durations
+        # 3. Voiceover & Durations (aligned 1:1 with dynamic slide pagination)
+        is_widescreen = (ar == "16:9")
+        active_layout = "minimalist" if is_widescreen else (
+            get_daily_layout_style(target_date.date() if hasattr(target_date, "date") else target_date)
+            if content_type == "daily" else "auto"
+        )
+        page_chunks = paginate_points_for_slides(
+            payload.points, active_layout, is_widescreen, font_regular, font_bold, max_per_page=5
+        ) if payload.points else None
+
         per_slide_durations = None
         voiceover_path = None
         
@@ -361,7 +382,7 @@ class PipelineEngine:
                 cat_voice_title = "DAILY CURRENT AFFAIRS" if content_type == "daily" else f"{content_type.upper()} MASTERCLASS"
                 voice_data = generate_voiceover(
                     payload.points, date_fmt_str, video_path.parent,
-                    category_title=cat_voice_title, rate=rate
+                    category_title=cat_voice_title, rate=rate, page_chunks=page_chunks
                 )
                 if voice_data:
                     per_slide_durations = voice_data["all_slide_durations"]
@@ -369,8 +390,11 @@ class PipelineEngine:
             except Exception as t_err:
                 logging.warning(f"Voiceover generation skipped: {t_err}")
                 
-        # 4. Slide Images
-        slide_images = sorted(list(img_dir.glob(f"{paths['tag']}_page-*.png")))
+        # 4. Slide Images (numeric page sort avoids _page-10 sorting before _page-2)
+        def _page_sort_key(p: pathlib.Path) -> int:
+            m = re.search(r"_page-(\d+)$", p.stem)
+            return int(m.group(1)) if m else 0
+        slide_images = sorted(list(img_dir.glob(f"{paths['tag']}_page-*.png")), key=_page_sort_key)
         if not slide_images:
             raise FileNotFoundError(f"No slide images found in {img_dir}")
             

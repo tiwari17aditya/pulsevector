@@ -28,7 +28,8 @@ from core.content_parser import (
     format_community_poll_text, classify_news_category, format_teaser_challenge_comment,
     format_solution_reveal_comment, format_brainteaser_description, get_social_links_block,
     optimize_youtube_title, ContentValidationError, validate_content_payload,
-    assert_content_valid_for_upload, generate_dynamic_teaser_title
+    assert_content_valid_for_upload, generate_dynamic_teaser_title,
+    condense_exam_note, find_meta_fluff_issues
 )
 from core.youtube_utils import (
     sanitize_youtube_tags, set_video_thumbnail, generate_playlist_description,
@@ -37,7 +38,8 @@ from core.youtube_utils import (
 from core.tts_utils import sanitize_text_for_speech, verify_speech_points_alignment, get_ffmpeg_executable
 from core.image_utils import (
     wrap_text, create_slide_image_file, ensure_fonts,
-    create_teaser_styled_image, verify_brainteaser_visual_boundaries
+    create_teaser_styled_image, verify_brainteaser_visual_boundaries,
+    paginate_points_for_slides, verify_slide_visual_boundaries
 )
 from core.teaser_card_engine import render_showcase_card, map_teaser_data_to_template
 from core.video_utils import (
@@ -403,6 +405,51 @@ class TestTTSUtils(unittest.TestCase):
         
         with self.assertRaises(ValueError):
             verify_speech_points_alignment([])
+
+    def test_condense_exam_note_shorthand_and_tts_expansion(self):
+        """Verifies space-saving exam shorthands (December 4 -> Dec 4, RBI, Cr, %) and natural TTS expansion."""
+        raw = "In a major move, Reserve Bank of India keeps repo rate at 6.5 percent on December 4, 2026; Government plans 500 crore boost."
+        compact = condense_exam_note(raw)
+        self.assertIn("RBI", compact)
+        self.assertIn("6.5%", compact)
+        self.assertIn("Dec 4", compact)
+        self.assertIn("Govt", compact)
+        self.assertIn("500 Cr", compact)
+        self.assertNotIn("In a major move", compact)
+
+        spoken = sanitize_text_for_speech(f"1. {compact} [Source: Reuters]")
+        self.assertIn("Point 1.", spoken)
+        self.assertIn("December 4", spoken)
+        self.assertIn("Government", spoken)
+        self.assertIn("500 crore", spoken)
+        self.assertNotIn("[Source: Reuters]", spoken)
+
+    def test_find_meta_fluff_issues_rejects_generic_roundups(self):
+        """Verifies anti-fluff detector catches generic roundup summaries while accepting factual notes."""
+        fluff_payload = ContentPayload(
+            content_type="daily",
+            target_date=datetime.datetime(2026, 12, 4),
+            raw_text="...",
+            points=[
+                (1, "Education Times releases school assembly news headlines for Dec 4."),
+                (2, "Economic updates spotlight trade agreements and fiscal policy directions."),
+            ] + [(i, f"Factual Policy {i}: Budget set at {i}% (Dec 4).") for i in range(3, 16)],
+            title="🔥 Title #Shorts",
+            description="Valid",
+            hashtags=["News"]
+        )
+        self.assertTrue(len(find_meta_fluff_issues(fluff_payload)) > 0)
+
+        factual_payload = ContentPayload(
+            content_type="daily",
+            target_date=datetime.datetime(2026, 12, 4),
+            raw_text="...",
+            points=[(i, f"RBI Rule {i}: Repo Rate held at 6.{i % 5}% effective Dec 4.") for i in range(1, 16)],
+            title="🔥 RBI Policy Hold #Shorts",
+            description="Valid",
+            hashtags=["RBI"]
+        )
+        self.assertEqual(find_meta_fluff_issues(factual_payload), [])
             
     def test_ffmpeg_resolved(self):
         exe = get_ffmpeg_executable()
@@ -445,6 +492,54 @@ class TestImageAndVideoUtils(unittest.TestCase):
             
             with Image.open(out_img) as img:
                 self.assertEqual(img.size, (1920, 1080))
+
+    def test_slide_zero_overflow_all_layouts_and_inline_tag(self):
+        """Verifies strict content box bounds, zero overlap, and >=30pt readable font across all layouts."""
+        font_reg, font_bold = ensure_fonts(pathlib.Path("pulse_archive"))
+        # Realistic challenging points spanning categories with wide tags (GEOPOLITICS, ENVIRONMENT)
+        points = [
+            (1, "Delimitation Bill: Parliament approves Lok Sabha freeze review bill on December 4, 2026. [Source: PTI]"),
+            (2, "RBI Monetary Policy: Repo rate held at 6.5 percent with 7.2 percent FY27 GDP projection. [Source: Reuters]"),
+            (3, "UN Security Council: Emergency resolution seeks Red Sea ceasefire amidst rising naval threats. [Source: BBC]"),
+            (4, "Delhi EV Incentive: Govt extends Rs 50,000 subsidy for e-autos through March 2027. [Source: Hindu]"),
+            (5, "ISRO Spadex Mission: Twin docking satellites clear final thermal vacuum test in Bengaluru. [Source: ISRO]"),
+        ]
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_path = pathlib.Path(tmp_dir)
+            for style in ["spotlight", "minimalist", "inline_tag", "split_pane"]:
+                out_img = tmp_path / f"slide_{style}.png"
+                ok = create_slide_image_file(
+                    "04 DECEMBER 2026", points, 1, 3,
+                    font_reg, font_bold, out_img, "DAILY CURRENT AFFAIRS",
+                    layout_style=style
+                )
+                self.assertTrue(ok)
+                passed, report, tel = verify_slide_visual_boundaries(points, style, False, font_reg, font_bold)
+                self.assertTrue(passed, f"Boundary failed for {style}: {report}")
+                self.assertGreaterEqual(tel["font_sz"], 30, f"Font shrank below 30pt on {style}: {tel}")
+                self.assertFalse(tel["has_overlap"], f"Overlap detected on {style}: {tel}")
+                self.assertFalse(tel["overflow_h"], f"Horizontal overflow detected on {style}: {tel}")
+                self.assertFalse(tel["overflow_v"], f"Vertical overflow detected on {style}: {tel}")
+
+            # Verify 16:9 widescreen floor >= 28pt
+            passed_ws, report_ws, tel_ws = verify_slide_visual_boundaries(points, "minimalist", True, font_reg, font_bold)
+            self.assertTrue(passed_ws, f"16:9 boundary failed: {report_ws}")
+            self.assertGreaterEqual(tel_ws["font_sz"], 28)
+
+    def test_dynamic_slide_pagination_respects_readable_font_floor(self):
+        """Verifies overly dense batches split dynamically onto extra slides instead of shrinking font < 30pt."""
+        font_reg, font_bold = ensure_fonts(pathlib.Path("pulse_archive"))
+        dense_points = [
+            (i, f"Policy Measure {i}: Parliament Joint Committee reviews multi-state digital infrastructure regulatory compliance norms, capital allocation benchmarks of {i * 100} crore rupees, and cybersecurity standards for public institutions effective December 4.")
+            for i in range(1, 6)
+        ]
+        # Under split_pane (1000px content height), 5 massive points cannot fit at >=30pt without overflow
+        pages = paginate_points_for_slides(dense_points, "split_pane", False, font_reg, font_bold, max_per_page=5)
+        self.assertGreater(len(pages), 1, "Dense batch should paginate cleanly across >1 slides rather than shrinking below 30pt")
+        for page_pts in pages:
+            passed, report, tel = verify_slide_visual_boundaries(page_pts, "split_pane", False, font_reg, font_bold)
+            self.assertTrue(passed, f"Paginated slice failed bounds: {report}")
+            self.assertGreaterEqual(tel["font_sz"], 30)
         
 
             

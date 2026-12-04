@@ -40,8 +40,29 @@ def get_current_date_info():
         "day_num": now.strftime("%d")
     }
 
+META_DIGEST_NOISE_PATTERNS = (
+    "school assembly",
+    "news headlines for",
+    "morning briefing",
+    "current affairs quiz",
+    "top headlines today",
+    "gk quiz",
+    "daily news digest",
+    "highlights for students",
+)
+
+def _strip_html_tags(raw: str) -> str:
+    if not raw:
+        return ""
+    cleaned = re.sub(r"<[^>]+>", " ", raw)
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+def _is_meta_digest_noise(title: str) -> bool:
+    t_low = (title or "").lower()
+    return any(pat in t_low for pat in META_DIGEST_NOISE_PATTERNS)
+
 def fetch_rss_news(query: str, max_items: int = 15) -> str:
-    """Fetches high-quality headlines and source publishers from Google News RSS feed."""
+    """Fetches factual primary-event headlines and snippets from Google News RSS, filtering out generic digests."""
     try:
         encoded_query = urllib.parse.quote_plus(query)
         url = f"https://news.google.com/rss/search?q={encoded_query}&hl=en-IN&gl=IN&ceid=IN:en"
@@ -52,26 +73,57 @@ def fetch_rss_news(query: str, max_items: int = 15) -> str:
         root = ET.fromstring(xml_data)
         items = root.findall('.//item')
         results = []
-        for item in items[:max_items]:
+        for item in items:
+            if len(results) >= max_items:
+                break
             title = item.find('title').text if item.find('title') is not None else ""
+            if not title or _is_meta_digest_noise(title):
+                continue
             link = item.find('link').text if item.find('link') is not None else ""
             source_el = item.find('source')
             source = source_el.text if source_el is not None else "News"
             pub_date = item.find('pubDate').text if item.find('pubDate') is not None else ""
+            desc_el = item.find('description')
+            snippet = _strip_html_tags(desc_el.text) if (desc_el is not None and desc_el.text) else ""
             
-            if title:
-                results.append(f"Title: {title}\nSource: {source}\nURL: {link}\nDate: {pub_date}")
+            entry = f"Title: {title}\nSource: {source}\nURL: {link}\nDate: {pub_date}"
+            if snippet and snippet.lower() not in title.lower():
+                entry += f"\nSummary: {snippet[:220]}"
+            results.append(entry)
                 
         if results:
-            logging.info(f"Retrieved {len(results)} news items via RSS for query '{query}'")
+            logging.info(f"Retrieved {len(results)} factual RSS items for query '{query}'")
             return "\n---\n".join(results)
     except Exception as e:
         logging.warning(f"RSS news fetch fallback error: {e}")
     return ""
 
 def get_news_search_results(query: str) -> str:
-    """Multi-source search fetcher: tries Google News RSS first, falls back to googlesearch-python."""
-    print(f"🔍 Searching for news: '{query}'")
+    """Multi-pillar factual search fetcher using Google News RSS topic feeds + Search fallback."""
+    print(f"🔍 Searching factual news across pillars for: '{query}'")
+    lower_q = (query or "").lower()
+    if "current affairs" in lower_q or "news headlines" in lower_q:
+        topic_queries = [
+            f"India Parliament Cabinet Supreme Court Bill policy",
+            f"RBI economy GDP inflation India trade agreement",
+            f"ISRO DRDO AI semiconductor India space defence",
+            f"India foreign diplomacy UN summit bilateral treaty",
+            f"environment climate wildlife India sports tournament winner",
+        ]
+        all_blocks: List[str] = []
+        seen_titles = set()
+        for tq in topic_queries:
+            rss_chunk = fetch_rss_news(tq, max_items=6)
+            if rss_chunk:
+                for block in rss_chunk.split("\n---\n"):
+                    m = re.search(r"^Title:\s*(.+)$", block, flags=re.MULTILINE)
+                    t_key = m.group(1).strip().lower() if m else block[:60]
+                    if t_key not in seen_titles:
+                        seen_titles.add(t_key)
+                        all_blocks.append(block)
+        if all_blocks:
+            return "\n---\n".join(all_blocks[:25])
+
     rss_results = fetch_rss_news(query, max_items=25)
     if rss_results:
         return rss_results
@@ -81,7 +133,8 @@ def get_news_search_results(query: str) -> str:
         from googlesearch import search
         search_results = search(query, num_results=10, advanced=True)
         for result in search_results:
-            results.append(f"Title: {result.title}\nURL: {result.url}\nDescription: {result.description}")
+            if not _is_meta_digest_noise(result.title or ""):
+                results.append(f"Title: {result.title}\nURL: {result.url}\nDescription: {result.description}")
     except Exception as e:
         logging.warning(f"Google search error: {e}")
         
@@ -299,7 +352,7 @@ def _call_openai_compatible_api(endpoint: str, api_key: str, model_name: str, pr
         logging.warning(f"Open-source provider {endpoint} ({model_name}) error: {e}")
     return None
 
-def generate_content(client_obj, model_name: str, prompt: str, context_data: str = "") -> str:
+def generate_content(client_obj, model_name: str, prompt: str, context_data: str = "", allow_grounding: Optional[bool] = None) -> str:
     """
     Ultra-resilient Multi-Tier content generation engine:
     Tier 1: Google Gemini & Gemma Open-Source Models (gemini-2.5-flash, gemini-3.5-flash-lite, gemini-flash-latest, gemma-4-31b-it, gemma-4-26b-a4b-it)
@@ -307,7 +360,8 @@ def generate_content(client_obj, model_name: str, prompt: str, context_data: str
     Tier 3: OpenRouter Open-Source LLMs (meta-llama/llama-3.3-70b-instruct:free, deepseek/deepseek-r1:free, mistralai/mistral-small-3.2-24b-instruct:free)
     Tier 4: Together AI Open-Source LLMs (meta-llama/Llama-3.3-70B-Instruct-Turbo)
     """
-    use_grounding = not context_data or not context_data.strip()
+    # Keep Google Search Grounding active even when RSS anchors exist so Gemini verifies exact stats, bills & dates
+    use_grounding = True if allow_grounding is None else bool(allow_grounding)
     full_prompt = f"{prompt}\n\nContext Data / Verified News:\n{context_data}" if context_data.strip() else prompt
     
     # 1. Tier 1: Google Gemini & Open-Source Gemma Models

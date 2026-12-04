@@ -399,6 +399,12 @@ This document tracks the input and output token consumption for each developer c
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Turn 1** | 01:08 | Enhancement Roadmap Item 1: Showcase Card Engine v2 (`v2.17.0-dev`) | 46,000 | 4,100 | 50,100 | Synced `main` with `origin/main` (`efab805`) and created `v2.17.0-dev`. Added the remaining 3 showcase template renderers (`matrix_arrow_steps`, `matrix_sums`, `dual_progression`), adaptive multi-line wrapping & font-fitting across all 20 showcase templates in `src/core/teaser_card_engine.py`, and a 1.5s post-countdown `"TIME'S UP! COMMENT A/B/C/D"` hold cue in `src/brainteaser_pipeline.py`; expanded test suite to 113 unit tests (all 113 PASS in 42.81s); merged `v2.17.0-dev` into `main` and synced remote. |
 
+## 📊 Interaction Token Log (December 5, 2026)
+
+| Turn ID | Timestamp | Topic / User Request | Est. Input Tokens | Est. Output Tokens | Total Tokens | Notes / Status |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Turn 1** | 00:50 | Exam-Grade Factual Notes, Shorthand Condensation & Zero-Overflow Readable Slides (`v2.18.0-dev`) | 56,000 | 5,200 | 61,200 | Branched `v2.18.0-dev` from `origin/main` (keeping `main` unmerged per user policy). Fixed root causes of generic roundup summaries & horizontal/vertical slide overflow: upgraded RSS retrieval to multi-pillar primary topic feeds filtering aggregator noise with always-on Google Search grounding (`genai_utils.py`), transformed prompts to concise 10–16 word exam flash-notes (`.agent/pulse_prompts.md`), built `condense_exam_note()` & anti-fluff detector (`content_parser.py`) + TTS speech expansion & 1:1 `page_chunks` sync (`tts_utils.py`), fixed `inline_tag` Line-1 width clipping, enforced strict safe margins & `>=30pt`/`>=28pt` readability floors with `paginate_points_for_slides()` (`image_utils.py`); expanded tests to 117 (all 117 PASS in 40.89s); verified preview slides visually; pushed exclusively to `origin/v2.18.0-dev`. |
+
 *Note: Token counts are estimated based on context window load (included libraries, workspace codebase context, active logs, and previous turns history).*
 
 

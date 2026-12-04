@@ -151,6 +151,103 @@ def strip_metadata_section(content: str) -> str:
         return content[:first_cut].strip()
     return content.strip()
 
+SHORT_CATEGORY_TAGS = {
+    "ECONOMY": "ECON",
+    "DEFENCE": "DEF",
+    "TECH & AI": "TECH",
+    "GEOPOLITICS": "INTL",
+    "ENVIRONMENT": "ENV",
+    "NATIONAL": "NATL",
+    "GLOBAL": "GLBL",
+}
+
+META_FLUFF_PHRASES = (
+    "school assembly",
+    "essential updates",
+    "comprehensive updates",
+    "spotlight trade",
+    "spotlights trade",
+    "emphasizes critical developments",
+    "emphasize critical developments",
+    "captures ongoing",
+    "capture ongoing",
+    "wrap-up provides",
+    "highlights key developments",
+    "highlight key developments",
+    "educational platforms emphasize",
+    "major news portals outline",
+)
+
+def find_meta_fluff_issues(payload: ContentPayload) -> List[str]:
+    """Detects vague meta-commentary lacking real facts, metrics, or primary events."""
+    issues: List[str] = []
+    if not payload.points:
+        return ["No points present"]
+    fluff_hits = 0
+    for item in payload.points:
+        pt_text = str(item[1] if isinstance(item, (list, tuple)) and len(item) > 1 else item).lower()
+        if any(phrase in pt_text for phrase in META_FLUFF_PHRASES):
+            fluff_hits += 1
+    if fluff_hits >= 2:
+        issues.append(f"Detected {fluff_hits} vague meta-digest/fluff points without primary factual data")
+    return issues
+
+_MONTH_SHORTHAND = {
+    "January": "Jan", "February": "Feb", "March": "Mar", "April": "Apr",
+    "August": "Aug", "September": "Sep", "October": "Oct", "November": "Nov", "December": "Dec",
+}
+
+def condense_exam_note(text: str) -> str:
+    """
+    Condenses current affairs points into crisp, space-efficient student exam notes:
+    - Trims empty lead preambles ('In a major move,', 'Reports indicate that')
+    - Converts full months with dates to compact form ('December 4, 2026' -> 'Dec 4, 2026', 'December 4' -> 'Dec 4')
+    - Abbreviates standard exam terms (Reserve Bank of India -> RBI, Supreme Court -> SC,
+      Prime Minister -> PM, Government -> Govt, percent -> %, billion -> Bn, million -> Mn, crore -> Cr, versus -> vs)
+    """
+    if not text:
+        return ""
+    out = re.sub(r"\s+", " ", text).strip()
+
+    # Strip empty filler openers
+    out = re.sub(
+        r"^(?:In a (?:major|landmark|historic|significant) (?:move|step|development)|Reports (?:indicate|suggest) that|According to (?:official )?(?:sources|reports)),?\s+",
+        "",
+        out,
+        flags=re.IGNORECASE,
+    )
+
+    # Month + day / year shorthands: 'December 4' -> 'Dec 4', '04 December 2026' -> '04 Dec 2026'
+    for full_m, short_m in _MONTH_SHORTHAND.items():
+        out = re.sub(rf"\b{full_m}\s+(\d{{1,2}}(?:st|nd|rd|th)?)\b", rf"{short_m} \1", out, flags=re.IGNORECASE)
+        out = re.sub(rf"\b(\d{{1,2}})\s+{full_m}\b", rf"\1 {short_m}", out, flags=re.IGNORECASE)
+        out = re.sub(rf"\b{full_m}\s+(\d{{4}})\b", rf"{short_m} \1", out, flags=re.IGNORECASE)
+
+    # Standard exam & institutional shorthands
+    replacements = [
+        (r"\bReserve Bank of India\b", "RBI"),
+        (r"\bSupreme Court\b", "SC"),
+        (r"\bPrime Minister\b", "PM"),
+        (r"\bUnited Nations Security Council\b", "UNSC"),
+        (r"\bUnited Nations\b", "UN"),
+        (r"\bInternational Monetary Fund\b", "IMF"),
+        (r"\bEuropean Union\b", "EU"),
+        (r"\bMinistry of Defence\b", "MoD"),
+        (r"\bMinistry of Finance\b", "MoF"),
+        (r"\bGovernment\b", "Govt"),
+        (r"\bversus\b", "vs"),
+        (r"(\d+(?:\.\d+)?)\s*(?:per\s*cent|percent)\b", r"\1%"),
+        (r"\bper\s*cent\b|\bpercent\b", "%"),
+        (r"(\d+(?:\.\d+)?)\s+billion\b", r"\1 Bn"),
+        (r"(\d+(?:\.\d+)?)\s+million\b", r"\1 Mn"),
+        (r"(\d+(?:\.\d+)?)\s+crore\b", r"\1 Cr"),
+        (r"(\d+(?:\.\d+)?)\s+lakh\b", r"\1 L"),
+    ]
+    for pattern, repl in replacements:
+        out = re.sub(pattern, repl, out, flags=re.IGNORECASE)
+
+    return re.sub(r"\s+", " ", out).strip()
+
 def extract_news_points(content: str) -> List[Tuple[int, str, Optional[str]]]:
     """
     Extracts numbered news points.

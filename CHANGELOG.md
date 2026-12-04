@@ -5,6 +5,25 @@ All notable changes to the Pulse Vector project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.18.0] - 2026-12-05 (v2.18.0-dev)
+
+### Added & Fixed
+- **Factual Exam-Student Notes, Shorthand Condensation & Zero-Overflow Slide Engine**:
+  - **Multi-Pillar Primary News Sourcing & Always-On Grounding (`src/core/genai_utils.py`)**:
+    - Replaced generic digest RSS queries with multi-pillar topic queries (Parliament/SC, RBI/Economy, ISRO/DRDO/Tech, Foreign Diplomacy, Environment/Sports) while filtering out noisy aggregator/school-assembly roundups.
+    - Enabled live Google Search Grounding (`use_grounding=True`) alongside RSS anchor snippets to verify exact facts, bills, percentages, and dates.
+  - **Student Exam-Note Prompts & Anti-Fluff Validation (`.agent/pulse_prompts.md`, `src/core/content_parser.py`, `src/core/pipeline_engine.py`)**:
+    - Refactored Daily/Weekly/Monthly prompts to concise 10–16 word flash notes (`[Entity]: [Concrete Fact/Stat/Bill] ([Short Date])`).
+    - Implemented `find_meta_fluff_issues()` to catch vague roundup filler during self-healing generation retries.
+  - **Deterministic Exam Shorthand & Audio Expansion (`src/core/content_parser.py`, `src/core/tts_utils.py`)**:
+    - Added `condense_exam_note()` (`December 4` → `Dec 4`, `Reserve Bank of India` → `RBI`, `Supreme Court` → `SC`, `Government` → `Govt`, `percent` → `%`, `billion` → `Bn`, `crore` → `Cr`, `versus` → `vs`).
+    - Added inverse speech expansion in `sanitize_text_for_speech()` so neural TTS voices pronounce full natural dates and units.
+  - **Zero-Overflow Readable Slide Layout & Dynamic Pagination (`src/core/image_utils.py`)**:
+    - Fixed `inline_tag` right-border text clipping by wrapping Line 1 strictly within `max_text_width - tag_w` and shortening category pills (`[NATL]`, `[ECON]`, `[TECH]`, `[INTL]`, `[ENV]`).
+    - Rebalanced `split_pane` top photo container (`400px`) and enforced bounded content margins with non-overlapping divider rules and `spotlight` focus boxes.
+    - Enforced strict naked-eye readability font floors (`>= 30pt` mobile `9:16`, `>= 28pt` `16:9`) paired with `paginate_points_for_slides()` (reflowing dense points onto extra slides synced 1:1 with `generate_voiceover(..., page_chunks=...)`) and `verify_slide_visual_boundaries()`.
+  - Expanded automated unit tests to **117 tests** in `scripts/test_pipeline.py` (all 117 PASS in `40.89s`).
+
 ## [2.17.0] - 2026-12-04
 
 ### Added
