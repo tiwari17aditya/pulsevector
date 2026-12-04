@@ -420,5 +420,27 @@
         "video_url": "https://youtu.be/CmYU7n0VVcQ"
       }
     }
+  },
+  "2026-12-05": {
+    "brainteaser": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-04T22:01:55.666357+00:00",
+        "title": "Daily Brain Teaser: December 05, 2026  🧠",
+        "video_url": "https://youtu.be/3KNwq-Me_3c"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-04T22:01:57.447039+00:00",
+        "title": "Daily Brain Teaser: December 05, 2026  🧠",
+        "video_url": "https://youtu.be/3KNwq-Me_3c"
+      },
+      "telegram_quiz": {
+        "status": "SENT",
+        "timestamp": "2026-12-04T22:01:58.093775+00:00",
+        "title": "Daily Brain Teaser: December 05, 2026  🧠",
+        "video_url": ""
+      }
+    }
   }
 }
