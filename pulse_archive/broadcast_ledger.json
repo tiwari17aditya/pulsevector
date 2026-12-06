@@ -491,6 +491,20 @@
         "title": "Weekly Current Affairs Masterclass (30 Nov - 06 Dec 2026) | Full Revision",
         "video_url": "https://youtu.be/9iKN4-3HgiY"
       }
+    },
+    "daily": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-06T10:39:53.463693+00:00",
+        "title": "🔥 [Lok Sabha] Bill passed to increase #Shorts",
+        "video_url": "https://youtu.be/SdwkuHzXz34"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-06T10:39:54.873818+00:00",
+        "title": "🔥 [Lok Sabha] Bill passed to increase #Shorts",
+        "video_url": "https://youtu.be/SdwkuHzXz34"
+      }
     }
   }
 }
