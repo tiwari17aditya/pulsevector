@@ -220,4 +220,4 @@ This log tracks all uploaded videos, their metadata, category, related video set
 | 2026-12-05 16:33 IST | 🔥 Delhi Protection Bill Cabinet clears bill #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | f28wjZTYldI |
 | 2026-12-05 16:39 IST | 🔥 India Test Victory #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | new_video_id_101 |
 | 2026-12-06 08:48 IST | Weekly Current Affairs Masterclass (30 Nov - 06 Dec 2026) | Full Revision | Education (27) | Weekly Masterclass | Linked to Playlist | Interactive Comment Posted | 9iKN4-3HgiY |
-| 2026-12-06 16:09 IST | 🔥 [Lok Sabha] Bill passed to increase #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | SdwkuHzXz34 |
+| 2026-12-06 16:15 IST | 🔥 Supreme Court Strikes Down Sec 6A #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | 1gVwltebgAg |
