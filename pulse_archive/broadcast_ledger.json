@@ -565,11 +565,17 @@
       }
     },
     "daily": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-08T13:37:13.404803+00:00",
+        "title": "🔥 Parliament Passes Bill Lok Sabha passes #Shorts",
+        "video_url": "https://youtu.be/Vw698HmViWE"
+      },
       "discord": {
         "status": "SENT",
-        "timestamp": "2026-12-08T13:31:34.928962+00:00",
-        "title": "🔥 Lok Sabha Passes Bill to Increase Supreme #Shorts",
-        "video_url": "https://youtu.be/KmzXsWDqbPI"
+        "timestamp": "2026-12-08T13:37:15.430743+00:00",
+        "title": "🔥 Parliament Passes Bill Lok Sabha passes #Shorts",
+        "video_url": "https://youtu.be/Vw698HmViWE"
       }
     }
   }
