@@ -599,6 +599,20 @@
         "title": "Daily Brain Teaser: December 09, 2026  🧠",
         "video_url": ""
       }
+    },
+    "daily": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-09T15:15:20.843457+00:00",
+        "title": "🔥 Ganges Dispute & RBI GDP Growth #Shorts",
+        "video_url": "https://youtu.be/_gNXv4LdG1g"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-09T15:15:23.397514+00:00",
+        "title": "🔥 Ganges Dispute & RBI GDP Growth #Shorts",
+        "video_url": "https://youtu.be/_gNXv4LdG1g"
+      }
     }
   }
 }
