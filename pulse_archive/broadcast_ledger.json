@@ -687,6 +687,26 @@
         "title": "🔥 Cabinet clears Delimitation Bill to add #Shorts",
         "video_url": "https://youtu.be/QSqqZrCz6d8"
       }
+    },
+    "brainteaser": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-12T07:06:40.476773+00:00",
+        "title": "Daily Brain Teaser: December 12, 2026  🧠",
+        "video_url": "https://youtu.be/cosSReHWPCM"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-12T07:06:42.507171+00:00",
+        "title": "Daily Brain Teaser: December 12, 2026  🧠",
+        "video_url": "https://youtu.be/cosSReHWPCM"
+      },
+      "telegram_quiz": {
+        "status": "SENT",
+        "timestamp": "2026-12-12T07:06:43.239360+00:00",
+        "title": "Daily Brain Teaser: December 12, 2026  🧠",
+        "video_url": ""
+      }
     }
   }
 }
