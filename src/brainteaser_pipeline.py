@@ -715,14 +715,14 @@ def draw_layout_6(draw, data, fonts):
 def draw_layout_7(draw, data, fonts):
     def _box(d, x1, y1, x2, y2):
         d.rounded_rectangle([(x1, y1), (x2, y2)], radius=10, fill=(4, 10, 8, 235), outline=(34, 197, 94, 180), width=2)
-        d.rounded_rectangle([(x1, y1), (x2, y1 + 25)], radius=10, fill=(34, 197, 94, 45))
+        d.rounded_rectangle([(x1 + 2, y1 + 2), (x2 - 2, y1 + 25)], radius=8, fill=(14, 48, 30, 235))
         d.ellipse([(x1 + 12, y1 + 8), (x1 + 20, y1 + 16)], fill=(239, 68, 68))
         d.ellipse([(x1 + 27, y1 + 8), (x1 + 35, y1 + 16)], fill=(245, 158, 11))
-        d.ellipse([(x1 + 42, y1 + 8), (x1 + 50, y1 + 16)], fill=(34, 197, 94))
+        d.ellipse([(x1 + 42, y1 + 8), (x1 + 50, y1 + 16)], fill=(74, 222, 128))
     _draw_styled_layout_core(
         draw, data, fonts, title_text="> DAILY CHALLENGE", title_color=(74, 222, 128),
         q_color=(187, 247, 208), series_color=(74, 222, 128), draw_card_box_fn=_box,
-        extra_box_h=16, date_prefix="DATE: ", date_color=(74, 222, 128, 200),
+        series_max_w=464, extra_box_h=16, date_prefix="DATE: ", date_color=(74, 222, 128, 200),
         q_prefix="> ", series_fmt_fn=lambda l: f"[ {l} ]", opt_fill=(4, 10, 8, 230),
         opt_outline=(34, 197, 94, 120), badge_accent=(74, 222, 128)
     )
