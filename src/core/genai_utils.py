@@ -210,6 +210,36 @@ BRAIN_TEASER_TYPES = {
         "name": "Age Gap & Speed-Time Conundrums",
         "description": "Deceptive word math problems involving non-linear intuition traps: relative speeds of trains/cars, compounding age gaps that stay constant, or work-rate illusions.",
         "examples": "e.g., 'When I was 6, my sister was half my age. Today I am 70. How old is my sister?' (Answer: 67, since the difference is always 3 years, not 35)"
+    },
+    "direction": {
+        "name": "Direction Sense & Compass Path",
+        "description": "Short multi-turn compass navigation puzzle (North/South/East/West movements + 90-degree left/right turns) asking for final direction or straight-line Pythagorean distance from the start.",
+        "examples": "e.g., Walk 6m North, turn right 8m, turn right 6m... How far and in which direction from start? (Answer: 8m East)"
+    },
+    "syllogism": {
+        "name": "Quick Syllogisms & Venn Traps",
+        "description": "Classic 2-statement competitive-exam deduction ('All A are B. Some B are C.') testing whether a conclusion is guaranteed by Venn logic or is a subtle converse fallacy.",
+        "examples": "e.g., All Tigers are Cats. Some Cats swim. Must some Tigers swim? (Answer: No / Cannot be determined)"
+    },
+    "calendar_clock": {
+        "name": "Calendar Day & Leap-Year Modulo",
+        "description": "Fast calendar odd-day (modulo-7) or clock-gain/loss drift trick involving leap-year February 29 traps or weekday shifts across dates.",
+        "examples": "e.g., If Jan 1, 2024 was Monday, what day is Jan 1, 2025? (Answer: Wednesday, +2 odd days due to 2024 leap year)"
+    },
+    "symbol_swap": {
+        "name": "Operator Swap Equations",
+        "description": "An arithmetic evaluation puzzle where standard operators (+, -, ×, ÷) are reassigned meanings before applying strict BODMAS order of operations.",
+        "examples": "e.g., If '+' means '×', '-' means '÷', and '÷' means '+', then 12 - 4 + 3 ÷ 5 = ? (Answer: 14)"
+    },
+    "pin_crack": {
+        "name": "3-Digit Vault PIN Cracker",
+        "description": "Deductive mastermind-style 3-digit PIN cracker giving 3 crisp clues ('1 digit right and well placed', 'nothing is correct', etc.) with a unique 3-digit lock code.",
+        "examples": "e.g., 682 (1 right, right spot) | 614 (1 right, wrong spot) | 206 (2 right, wrong spots) -> PIN = 042"
+    },
+    "lateral_riddle": {
+        "name": "1-Line Lateral Trick Riddles",
+        "description": "Punchy 1-2 line lateral thinking scenario with a clever, indisputable real-world twist that sparks comment debate.",
+        "examples": "e.g., A man pushes his car past a hotel and immediately goes bankrupt. What happened? (Answer: Playing Monopoly)"
     }
 }
 
@@ -274,6 +304,14 @@ def build_brainteaser_prompt(
         layout_instruction = "Put the progression or cipher equations clearly under 'Sequence:' or 'Series:'."
     elif selected_key == "weighing":
         layout_instruction = "List the scale balance equations clearly under 'Scales:' or 'Series:'."
+    elif selected_key == "pin_crack":
+        layout_instruction = "List the 3 compact PIN clues separated by '|' or new lines under 'Series:', e.g., 682: 1 right & well placed | 614: 1 right, wrong spot | 206: 2 right, wrong spots -> PIN: ?"
+    elif selected_key == "symbol_swap":
+        layout_instruction = "Show the operator swap mapping cleanly followed by the target equation under 'Series:', e.g., '+' = '×', '-' = '÷' | Solve: 12 - 4 + 3 = ?"
+    elif selected_key == "syllogism":
+        layout_instruction = "State the two concise premises and question under 'Series:', e.g., All A are B. Some B are C. Does 'Some A are C' follow?"
+    elif selected_key in ["direction", "calendar_clock", "lateral_riddle"]:
+        layout_instruction = "Keep the scenario ultra-crisp (under 120 chars, max 2 short lines) under 'Series:' so options stay completely visible."
 
     prompt = (
         f"Today is {weekday_name}, {date_str} (IST).\n\n"

@@ -674,7 +674,8 @@ def parse_news_content(raw_text: str, content_type: str, target_date: datetime.d
 def classify_teaser_archetype(data: Dict[str, Any]) -> str:
     """
     Classifies a brain teaser into one of the core presentation archetypes:
-    'grid', 'detective', 'formula', 'scale', 'sequence', 'oddone', 'cipher', 'relations', or 'riddle'.
+    'grid', 'detective', 'pin_crack', 'symbol_swap', 'formula', 'scale', 'sequence',
+    'oddone', 'cipher', 'relations', 'direction', 'syllogism', 'calendar_clock', or 'riddle'.
     """
     series = data.get("series", "")
     q = data.get("question_header", "")
@@ -683,28 +684,43 @@ def classify_teaser_archetype(data: Dict[str, Any]) -> str:
     # 1. 3x3 Grid / Matrix
     if any(k in full_text for k in ["grid", "matrix", "magic square"]) or ("\n" in series and ("|" in series or ("[" in series and "]" in series))):
         return "grid"
-    # 2. Detective / Whodunnit
+    # 2. 3-Digit Vault PIN Cracker
+    if any(k in full_text for k in ["pin", "vault", "digit right", "well placed", "wrong spot", "passcode", "padlock"]):
+        return "pin_crack"
+    # 3. Detective / Whodunnit
     if any(k in full_text for k in ["who is lying", "who lied", "stolen", "heist", "curator", "suspect", "alibi", "murder"]):
         return "detective"
-    # 3. Formula / BODMAS / Matchstick
+    # 4. Operator Swap Equations (check before generic formula)
+    if any(k in full_text for k in ["operator swap", "means '+'", "means '-'", "means '×'", "means '*'", "means '÷'", "means '/'", "replaced by"]):
+        return "symbol_swap"
+    # 5. Formula / BODMAS / Matchstick
     if any(k in full_text for k in ["matchstick", "bodmas", "pemdas", "order of operations"]) or ("=" in series and any(op in series for op in ["+", "-", "*", "×", "÷"])):
         return "formula"
-    # 4. Weighing / Scale Balance
+    # 6. Weighing / Scale Balance
     if any(k in full_text for k in ["scale", "weighing", "balance", "apples", "bananas"]):
         return "scale"
-    # 5. Sequence
+    # 7. Sequence
     if any(k in full_text for k in ["sequence", "what comes next", "next in"]) or (re.search(r'\d+,\s*\d+,\s*\d+', series) and "?" in series):
         return "sequence"
-    # 6. Odd One Out
+    # 8. Odd One Out
     if any(k in full_text for k in ["odd one out", "odd one", "not belong", "impostor", "pattern breaker"]):
         return "oddone"
-    # 7. Cipher
+    # 9. Cipher
     if any(k in full_text for k in ["cipher", "alphanumeric", "letter-math", "decode"]):
         return "cipher"
-    # 8. Blood Relations
+    # 10. Blood Relations
     if any(k in full_text for k in ["blood relation", "mother-in-law", "daughter", "father", "sister", "brother", "pointing to a woman"]):
         return "relations"
-    # 9. Lateral Riddle / Paradox
+    # 11. Direction Sense & Compass Path
+    if any(k in full_text for k in ["north", "south", "east", "west", "clockwise", "compass", "from start"]):
+        return "direction"
+    # 12. Quick Syllogisms & Venn Traps
+    if any(k in full_text for k in ["syllogism", "venn", "conclusion", "follows", "does 'some"]):
+        return "syllogism"
+    # 13. Calendar Day & Leap-Year Modulo
+    if any(k in full_text for k in ["leap year", "what day", "odd day", "calendar", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]):
+        return "calendar_clock"
+    # 14. Lateral Riddle / Paradox
     return "riddle"
 
 def parse_teaser_content(raw_text: str, target_date: Optional[datetime.datetime] = None, file_path: Optional[pathlib.Path] = None) -> Dict[str, Any]:
@@ -1145,6 +1161,31 @@ def generate_dynamic_teaser_title(
             "🧠 Family Logic Riddle: Who Is He?",
             "⚡ Blood Relation Puzzle: Can You Solve?",
             "🔍 Tricky Relation Test: Spot The Answer!"
+        ],
+        "pin_crack": [
+            "🔐 Crack The 3-Digit Vault PIN!",
+            "🧠 Only 1% Unlock This PIN In 8s!",
+            "⚡ Spot The 3-Digit Code Fast!"
+        ],
+        "symbol_swap": [
+            "🔀 Operators Swapped! 90% Fail This!",
+            "⚡ Swap Signs & Solve In 8 Seconds!",
+            "🔥 Sign-Swap Trap: What Is The Value?"
+        ],
+        "direction": [
+            "🧭 Quick Direction Sense Challenge!",
+            "⚡ How Far From Start? (8s Test)",
+            "🧠 90% Miss This Compass Turn!"
+        ],
+        "syllogism": [
+            "🎯 Quick Syllogism Trap (8s Test)",
+            "🧠 Spot The Valid Conclusion Fast!",
+            "⚡ Venn Logic Test: What Follows?"
+        ],
+        "calendar_clock": [
+            "📅 Leap Year Modulo: What Day Is It?",
+            "⚡ Spot The Weekday Shift In 8s!",
+            "🧠 95% Miss This Calendar Trap!"
         ],
         "riddle": [
             "🧠 Lateral Thinking Riddle (In 8s)!",

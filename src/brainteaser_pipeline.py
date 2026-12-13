@@ -1057,12 +1057,17 @@ def generate_brainteaser_thumbnail(target_date, slot=1) -> pathlib.Path:
     COMPLEMENTARY_HOOKS = {
         "grid": ("FIND THE MISSING", "ONLY 5% CAN"),
         "detective": ("WHO IS LYING?", "95% ACCUSE WRONG"),
+        "pin_crack": ("CRACK THE PIN!", "ONLY 1% UNLOCK IT"),
+        "symbol_swap": ("SIGN SWAP TRAP!", "READ CAREFULLY"),
         "formula": ("BODMAS TRAP!", "CAN YOU SOLVE?"),
         "scale": ("BALANCE THE SCALE", "GENIUS TEST"),
         "sequence": ("WHAT COMES NEXT?", "CRACK THE PATTERN"),
         "oddone": ("SPOT THE IMPOSTOR", "1 DOES NOT FIT"),
         "cipher": ("DECODE THE CIPHER", "SECRET CODE"),
         "relations": ("WHO IS SHE?", "TRICKY FAMILY"),
+        "direction": ("TRACE THE PATH!", "CHECK DIRECTION"),
+        "syllogism": ("VENN LOGIC TEST", "WHICH FOLLOWS?"),
+        "calendar_clock": ("LEAP DAY TRAP!", "COUNT ODD DAYS"),
         "riddle": ("CAN YOU SOLVE?", "ONLY 1% FIGURE OUT"),
     }
     top_hook, sub_hook = COMPLEMENTARY_HOOKS.get(arch, ("CAN YOU SOLVE?", "GENIUS IQ TEST"))

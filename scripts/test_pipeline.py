@@ -29,7 +29,7 @@ from core.content_parser import (
     format_solution_reveal_comment, format_brainteaser_description, get_social_links_block,
     optimize_youtube_title, ContentValidationError, validate_content_payload,
     assert_content_valid_for_upload, generate_dynamic_teaser_title,
-    condense_exam_note, find_meta_fluff_issues
+    condense_exam_note, find_meta_fluff_issues, classify_teaser_archetype
 )
 from core.youtube_utils import (
     sanitize_youtube_tags, set_video_thumbnail, generate_playlist_description,
@@ -368,9 +368,13 @@ Correct Answer: c
         self.assertLessEqual(len(fallback), 52)
 
     def test_generate_dynamic_teaser_title_archetypes(self):
-        """Item 1: Verifies dynamic archetype title generation strictly under 52 chars."""
+        """Item 1: Verifies dynamic archetype title generation strictly under 52 chars across all 14 archetypes."""
         target_d = datetime.datetime(2026, 11, 27)
-        archetypes = ["grid", "detective", "formula", "scale", "sequence", "oddone", "cipher", "relations", "riddle"]
+        archetypes = [
+            "grid", "detective", "pin_crack", "symbol_swap", "formula", "scale",
+            "sequence", "oddone", "cipher", "relations", "direction", "syllogism",
+            "calendar_clock", "riddle"
+        ]
         
         for arch in archetypes:
             sample_data = {"archetype": arch, "question_header": f"Sample {arch}", "series": "test"}
@@ -381,6 +385,33 @@ Correct Answer: c
             self.assertTrue(title.endswith("#Shorts"))
             # Must NOT be the old repetitive static template
             self.assertNotIn("Genius IQ Puzzle: Find the Missing Value!", title)
+
+    def test_new_high_engagement_brainteaser_types_and_archetypes(self):
+        """Verifies all 6 newly added Shorts question types (19 total) classify, prompt, and render crisply."""
+        import brainteaser_pipeline
+        expected_new = ["direction", "syllogism", "calendar_clock", "symbol_swap", "pin_crack", "lateral_riddle"]
+        self.assertEqual(len(BRAIN_TEASER_TYPES), 19)
+        for key in expected_new:
+            self.assertIn(key, BRAIN_TEASER_TYPES)
+            prompt, chosen = build_brainteaser_prompt(datetime.date(2026, 12, 13), "Base prompt", teaser_type=key)
+            self.assertEqual(chosen, key)
+            self.assertIn(BRAIN_TEASER_TYPES[key]["name"], prompt)
+
+        classification_samples = [
+            ({"question_header": "Find final direction from start:-", "series": "Walk 5m North, turn right 3m, turn right 5m."}, "direction"),
+            ({"question_header": "Which conclusion follows?:-", "series": "All Tigers are Cats. Some Cats swim. Does 'Some Tigers swim' follow?"}, "syllogism"),
+            ({"question_header": "What day is Jan 1, 2025?:-", "series": "If Jan 1, 2024 was Monday (leap year), find day on Jan 1, 2025."}, "calendar_clock"),
+            ({"question_header": "Swap signs & solve:-", "series": "If '+' means '×' and '-' means '÷' | 12 - 4 + 3 = ?"}, "symbol_swap"),
+            ({"question_header": "Crack the 3-digit PIN:-", "series": "682: 1 digit right & well placed | 614: 1 right, wrong spot"}, "pin_crack"),
+            ({"question_header": "1-Line Lateral Trick Riddle:-", "series": "A man pushes his car past a hotel and goes bankrupt. Why?"}, "riddle"),
+        ]
+        font_reg, font_bold = ensure_fonts(pathlib.Path("pulse_archive"))
+        for idx, (sample, expected_arch) in enumerate(classification_samples):
+            self.assertEqual(classify_teaser_archetype(sample), expected_arch)
+            th = brainteaser_pipeline.CURATED_THEMES[idx % len(brainteaser_pipeline.CURATED_THEMES)]
+            card_data = {**sample, "date": "13 December 2026", "options": ["a. Opt 1", "b. Opt 2", "c. Opt 3", "d. Opt 4"]}
+            img = brainteaser_pipeline.render_brainteaser_card(card_data, font_reg, font_bold, th["layout_idx"], th["bg_idx"], card_size=820)
+            self.assertEqual(img.size, (820, 820))
 
     def test_generate_dynamic_teaser_title_slot2_evening(self):
         """Item 1: Verifies Slot 2 produces an evening variant under 52 chars."""
