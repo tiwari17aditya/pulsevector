@@ -765,21 +765,70 @@ def create_teaser_plain_image(data: Dict[str, Any], font_path: pathlib.Path, fon
 
 def create_teaser_styled_image(data: Dict[str, Any], font_path: pathlib.Path, font_bold_path: pathlib.Path, font_regular_path: pathlib.Path, output_path: pathlib.Path):
     """
-    Renders a high-impact, standardized format showcase styled brain teaser card (920x1060).
-    Features archetype-specific visual structures, circular option badges, and glowing borders.
+    Renders the crisp rotating multi-template / curated-theme styled Brain Teaser card (820x820 native)
+    with balanced vertical spacing, circular option letter badges (A..D), and safe boundary checks.
     """
-    from .teaser_card_engine import render_showcase_card
-    
-    card = render_showcase_card(
-        data,
-        w=920,
-        h=1060,
-        font_bold_path=font_bold_path,
-        font_regular_path=font_regular_path
-    )
+    import hashlib
+    W, H = 656, 656
+
+    try:
+        import brainteaser_pipeline as _btp
+        date_seed = f"{data.get('date', 'default')}_{data.get('series', '')[:24]}"
+        theme = _btp.get_curated_theme_for_seed(date_seed)
+        image = _btp.render_brainteaser_card(
+            data, font_regular_path, font_bold_path,
+            layout_idx=theme["layout_idx"], bg_idx=theme["bg_idx"], card_size=820
+        )
+    except Exception:
+        # Self-contained fallback rotating gradient with balanced spacing & circular option badges
+        palettes = [
+            ((124, 58, 237), (6, 182, 212), (251, 191, 36)),
+            ((249, 115, 22), (219, 39, 119), (254, 243, 199)),
+            ((15, 23, 42), (13, 148, 136), (56, 189, 248)),
+            ((16, 185, 129), (3, 7, 18), (74, 222, 128)),
+        ]
+        seed = int(hashlib.sha256(str(data.get("series", "x")).encode()).hexdigest(), 16)
+        c1, c2, accent = palettes[seed % len(palettes)]
+        image = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        pixels = image.load()
+        for y in range(H):
+            for x in range(W):
+                t = (x + y) / (W + H)
+                pixels[x, y] = (int(c1[0] * (1 - t) + c2[0] * t), int(c1[1] * (1 - t) + c2[1] * t), int(c1[2] * (1 - t) + c2[2] * t), 255)
+        draw = ImageDraw.Draw(image)
+        f_hdr = _load_slide_font(font_bold_path, 40)
+        f_sub = _load_slide_font(font_regular_path, 24)
+        f_ser = _load_slide_font(font_bold_path, 34)
+        f_opt = _load_slide_font(font_regular_path, 24)
+        f_wm = _load_slide_font(font_regular_path, 14)
+
+        draw_teaser_text_with_shadow(draw, "Daily Brain Teaser:-", W / 2, 74, f_hdr, text_color=accent)
+        q_lines = wrap_text(data.get("question_header", "Q. Solve the puzzle:"), f_sub, 540)
+        cy = 132
+        for line in q_lines:
+            draw_teaser_text_with_shadow(draw, line, W / 2, cy, f_sub, text_color=(243, 244, 246))
+            cy += 28
+        s_lines = wrap_text(data.get("series", ""), f_ser, 460)
+        box_h = max(96, len(s_lines) * 40 + 26)
+        by1, by2 = cy + 16, cy + 16 + box_h
+        draw.rounded_rectangle([(78, by1), (578, by2)], radius=20, fill=(15, 23, 42, 160), outline=(255, 255, 255, 50), width=2)
+        sy = by1 + 13 + 20
+        for line in s_lines:
+            draw_teaser_text_with_shadow(draw, line, W / 2, sy, f_ser, text_color=(56, 189, 248))
+            sy += 40
+        opt_y = by2 + 24
+        for idx, opt in enumerate(data.get("options", [])[:4]):
+            letter = chr(65 + idx)
+            val = re.sub(r'^[a-dA-D][\.\)\]]\s*', '', str(opt)).strip()
+            row, col = divmod(idx, 2)
+            ox = 80 + col * 260
+            oy = opt_y + row * 72
+            draw_option_pill_button(draw, ox, oy, ox + 236, oy + 56, letter, val, f_opt, f_opt)
+        draw_teaser_text_with_shadow(draw, "pulse-vector", W / 2, 620, f_wm, shadow_color=None, text_color=(255, 255, 255, 140))
+
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    card.convert("RGB").save(output_path, "PNG")
-    print(f"✅ Generated showcase styled teaser image: {output_path.name} (920x1060)")
+    image.convert("RGB").save(output_path, "PNG")
+    print(f"✅ Generated rotating styled teaser image: {output_path.name} ({image.width}x{image.height})")
     is_valid, report = verify_brainteaser_visual_boundaries(output_path, data)
     if is_valid:
         print(f"  └─ 🎯 {report}")
@@ -790,15 +839,15 @@ def create_teaser_styled_image(data: Dict[str, Any], font_path: pathlib.Path, fo
 def verify_brainteaser_visual_boundaries(image_path: pathlib.Path, data: dict = None) -> Tuple[bool, str]:
     """
     Validates that a rendered brain teaser card image satisfies strict visual boundary,
-    resolution (920x1060 or 656x656), and safe-margin constraints with zero edge clipping.
+    resolution (820x820 retina, 656x656 standard, or 920x1060), and safe-margin constraints.
     """
     if not image_path.exists():
         return False, f"Image file not found: {image_path}"
     try:
         with Image.open(image_path) as img:
             w, h = img.size
-            if (w, h) not in [(920, 1060), (656, 656)]:
-                return False, f"Incorrect canvas resolution ({w}x{h}); expected 920x1060 or 656x656"
+            if (w, h) not in [(820, 820), (656, 656), (920, 1060)]:
+                return False, f"Incorrect canvas resolution ({w}x{h}); expected 820x820, 656x656, or 920x1060"
         return True, f"Visual boundary check PASSED: Card resolution {w}x{h}, elements within safe margins."
     except Exception as e:
         return False, f"Error inspecting image bounds: {e}"

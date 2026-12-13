@@ -5,6 +5,17 @@ All notable changes to the Pulse Vector project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.19.0] - 2026-12-13 (v2.19.0-dev)
+
+### Restored & Upgraded
+- **Restored Rotating Multi-Template Brain Teaser Format + High-DPI Sharpness, Curated Themes & Post-VO Countdown Sync (`v2.19.0-dev`)**:
+  - **Strict Safe-Box Containment & Full Long-Content Visibility (`src/brainteaser_pipeline.py`)**: Upgraded `compute_balanced_card_rhythm()`, `compute_adaptive_series_layout()` (`min_sz=14`), `draw_fitted_option_text()` (`12pt` + 2-line wrap fallback), and option drawers (`draw_options_standard()`, `draw_options_capsule()`, `draw_options_cropped()`) with wider inner box bounds (`x=58..598`, `series_max_w=496`) and strict non-overlap invariants (`card_y2 + 10 <= opt_y_start`, `opt_end <= 584`) so long clues/questions never clip or collide.
+  - **Crisp Native `820x820` Card + Lossless H.264 Video Pipe (`src/brainteaser_pipeline.py`, `src/core/image_utils.py`, `src/core/video_utils.py`)**: Added `_ScaledDraw` + `render_brainteaser_card(..., card_size=820)` for razor-sharp TrueType glyphs/strokes, updated `verify_brainteaser_visual_boundaries()` for `820x820`, replaced lossy `mp4v` OpenCV intermediate with direct FFmpeg `rawvideo` `bgr24` -> `libx264` `-crf 15` piping, and upgraded `merge_brainteaser_audio()` from `-crf 23` to `-crf 17`.
+  - **10 Cohesive Curated Color Themes (`CURATED_THEMES`, `get_curated_theme_for_seed()`)**: Paired each layout (`draw_layout_1`..`10`) with a harmonious backdrop, darkened inner glass backdrop, border/text palette, crisp white circular letter badges (`A..D`), and theme-matched outer `1080x1920` glow outline.
+  - **Post-Voiceover Countdown Synchronization (`src/brainteaser_pipeline.py`, `src/core/video_utils.py`)**: Synthesizes intro voiceover first, holds full puzzle card + steady `8` ring (`"Read carefully (8s timer next)..."`) until `countdown_start_t = round(max(1.2, vo_dur + 0.15), 1)`, runs full `8.0s` timer + synced ticks (`generate_countdown_sfx(..., start_at=countdown_start_t, stop_at=countdown_end_t)`), followed by `"TIME'S UP! COMMENT A/B/C/D"` and animated Bell Outro.
+  - **19 High-Engagement Shorts Question Types (`src/core/genai_utils.py`, `src/core/content_parser.py`, `src/brainteaser_pipeline.py`, `.agent/pulse_prompts.md`)**: Expanded `BRAIN_TEASER_TYPES` from `13` to `19` by adding `direction` (*Direction Sense & Compass Path*), `syllogism` (*Quick Syllogisms & Venn Traps*), `calendar_clock` (*Calendar Day & Leap-Year Modulo*), `symbol_swap` (*Operator Swap Equations*), `pin_crack` (*3-Digit Vault PIN Cracker*), and `lateral_riddle` (*1-Line Lateral Trick Riddles*) with matching archetype classifiers, `<52`-char YouTube title pools, and thumbnail overlays.
+  - **Expanded Verification (`scripts/test_pipeline.py`)**: Added `test_brainteaser_curated_themes_and_ultra_long_content_containment`, `test_countdown_sfx_delayed_start_sync`, and `test_new_high_engagement_brainteaser_types_and_archetypes`; all **120 automated tests** PASS (`46.434s`).
+
 ## [2.18.0] - 2026-12-05 (v2.18.0-dev)
 
 ### Added & Fixed

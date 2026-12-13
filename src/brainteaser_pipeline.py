@@ -7,6 +7,9 @@ import pathlib
 import random
 import math
 import shutil
+import logging
+import subprocess
+from typing import Dict, Any
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
@@ -43,7 +46,7 @@ from core.content_parser import (
     generate_dynamic_teaser_title, classify_teaser_archetype
 )
 from core.broadcast_utils import broadcast_daily_content
-from core.tts_utils import synthesize_text, get_audio_duration, HAS_TTS
+from core.tts_utils import synthesize_text, get_audio_duration, get_ffmpeg_executable, HAS_TTS
 from core.database_utils import run_database_upload
 W, H = 656, 656
 
@@ -176,22 +179,43 @@ BACKGROUNDS = [
     bg_volcanic, bg_starry_night, bg_midnight_blue, bg_radial_glow, bg_dark_aurora
 ]
 
+# Harmonious designer theme pairings (gradient/glow backdrop + matching layout index + badge/border accent)
+CURATED_THEMES = [
+    {"name": "Cyber Violet",    "bg_idx": 0, "layout_idx": 0, "accent": (56, 189, 248)},
+    {"name": "Matrix Emerald",  "bg_idx": 3, "layout_idx": 1, "accent": (52, 211, 153)},
+    {"name": "Royal Gold",      "bg_idx": 4, "layout_idx": 2, "accent": (245, 158, 11)},
+    {"name": "Sunset Rose",     "bg_idx": 1, "layout_idx": 3, "accent": (244, 114, 182)},
+    {"name": "Starlight Indigo","bg_idx": 6, "layout_idx": 4, "accent": (129, 140, 248)},
+    {"name": "Deep Ocean",      "bg_idx": 2, "layout_idx": 5, "accent": (56, 189, 248)},
+    {"name": "Cyber Terminal",  "bg_idx": 3, "layout_idx": 6, "accent": (74, 222, 128)},
+    {"name": "Volcanic Ember",  "bg_idx": 5, "layout_idx": 7, "accent": (251, 146, 60)},
+    {"name": "Neon Aura",       "bg_idx": 8, "layout_idx": 8, "accent": (217, 70, 239)},
+    {"name": "Obsidian Teal",   "bg_idx": 9, "layout_idx": 9, "accent": (45, 212, 191)},
+]
+
 # --- Options Placement Helpers ---
 
-def draw_fitted_option_text(draw, opt_text, cx, cy, font_opt, max_w, anchor="lm", text_color=(255, 255, 255)):
-    """Draws option text, dynamically shrinking font size if needed so it never overflows max_w."""
+def draw_fitted_option_text(draw, opt_text, cx, cy, font_opt, max_w, anchor="lm", text_color=(255, 255, 255), allow_wrap=False):
+    """Draws option text, dynamically shrinking font size or wrapping cleanly so long options are never clipped."""
     font = font_opt
     font_path = getattr(font, 'path', None)
     current_sz = getattr(font, 'size', 26)
-    while font.getlength(opt_text) > max_w and current_sz > 14 and font_path:
+    while font.getlength(opt_text) > max_w and current_sz > 12 and font_path:
         current_sz -= 2
         font = ImageFont.truetype(str(font_path), current_sz)
+    if allow_wrap and font.getlength(opt_text) > max_w:
+        lines = wrap_text(opt_text, font, max_w)[:2]
+        lh = max(13, int(current_sz * 1.15))
+        start_y = cy - ((len(lines) - 1) * lh) / 2
+        for idx, ln in enumerate(lines):
+            draw_teaser_text_with_shadow(draw, ln, cx, start_y + idx * lh, font, text_color=text_color, anchor=anchor)
+        return
     draw_teaser_text_with_shadow(draw, opt_text, cx, cy, font, text_color=text_color, anchor=anchor)
 
-def compute_adaptive_series_layout(series_text, font_bold_path, max_w=460, max_h=210, base_sz=38, min_sz=18):
+def compute_adaptive_series_layout(series_text, font_bold_path, max_w=496, max_h=220, base_sz=38, min_sz=14):
     """
     Dynamically finds the optimal font size and line height so that the puzzle series text
-    fits within max_w and max_h, guaranteeing sufficient clearance for options below.
+    fits within max_w and max_h, guaranteeing zero overlap or clipping for ultra-long puzzles.
     Returns: (font, wrapped_lines, line_height, total_box_height)
     """
     if not font_bold_path:
@@ -204,49 +228,62 @@ def compute_adaptive_series_layout(series_text, font_bold_path, max_w=460, max_h
             return font, [series_text], 24, min(max_h, 80)
         wrapped = wrap_text(series_text, font, max_w)
         lh = int(sz * 1.22) + 2
-        total_h = len(wrapped) * lh + 26
+        total_h = len(wrapped) * lh + 24
         if total_h <= max_h or sz == min_sz:
             return font, wrapped, lh, total_h
     font = ImageFont.truetype(str(font_bold_path), min_sz)
     wrapped = wrap_text(series_text, font, max_w)
     lh = int(min_sz * 1.22) + 2
-    total_h = len(wrapped) * lh + 26
+    total_h = len(wrapped) * lh + 24
     return font, wrapped, lh, total_h
 
-def draw_options_standard(draw, options, opt_y_start, font_opt, fill_color=(15, 23, 42, 120), outline_color=(255, 255, 255, 35)):
-    max_opt_w = 0
-    for opt in options:
-        w = font_opt.getlength(opt)
-        if w > max_opt_w:
-            max_opt_w = w
-            
+def _draw_option_letter_circle(draw, circle_cx, circle_cy, opt_letter, font_opt, circle_r=15, accent_color=(56, 189, 248)):
+    """Draws a crisp circular letter badge (A..D) matched to the card theme accent."""
+    draw.ellipse(
+        [(circle_cx - circle_r, circle_cy - circle_r), (circle_cx + circle_r, circle_cy + circle_r)],
+        fill=(accent_color[0], accent_color[1], accent_color[2], 135), outline=accent_color, width=2
+    )
+    font_path = getattr(font_opt, 'path', None)
+    letter_font = font_opt
+    if font_path:
+        try:
+            letter_sz = max(13, min(20, getattr(font_opt, 'size', 26) - 6))
+            letter_font = ImageFont.truetype(str(font_path), letter_sz)
+        except Exception:
+            pass
+    draw_teaser_text_with_shadow(draw, opt_letter, circle_cx, circle_cy, letter_font, shadow_color=None, text_color=(255, 255, 255), anchor="mm")
+
+
+def draw_options_standard(
+    draw, options, opt_y_start, font_opt,
+    fill_color=(15, 23, 42, 120), outline_color=(255, 255, 255, 35),
+    accent_color=(56, 189, 248), box_h_override=None, gap_override=None, min_opt_y=None
+):
+    max_opt_w = max((font_opt.getlength(opt) for opt in options), default=0)
     use_vertical = (max_opt_w > 200) or (len(options) != 4)
-    max_allowed_y = 585  # 35px clearance above watermark at 620
-    
+    max_allowed_y = 584  # 36px clearance above watermark at 620
+    floor_y = min_opt_y if min_opt_y is not None else 180
+
     if not use_vertical:
         col1_x = W / 2 - 135
         col2_x = W / 2 + 135
-        box_w, box_h = 240, 54
-        gap_y = 12
+        box_w = 240
+        box_h = box_h_override if box_h_override else 56
+        gap_y = gap_override if gap_override is not None else 16
         total_grid_h = box_h * 2 + gap_y
-        
-        # Absolute safety bounds clamping for 2x2 grid
+
         if opt_y_start + total_grid_h > max_allowed_y:
             overflow = (opt_y_start + total_grid_h) - max_allowed_y
-            box_h = max(38, box_h - int(overflow / 2) - 2)
-            gap_y = max(6, gap_y - 2)
+            box_h = max(36, box_h - int(overflow / 2) - 2)
+            gap_y = max(6, gap_y - 4)
             total_grid_h = box_h * 2 + gap_y
             if opt_y_start + total_grid_h > max_allowed_y:
-                opt_y_start = max(180, max_allowed_y - total_grid_h)
-        
-        row1_y = opt_y_start + box_h/2
+                opt_y_start = max(floor_y, max_allowed_y - total_grid_h)
+
+        row1_y = opt_y_start + box_h / 2
         row2_y = row1_y + box_h + gap_y
-        
-        coords = [
-            (col1_x, row1_y), (col2_x, row1_y),
-            (col1_x, row2_y), (col2_x, row2_y)
-        ]
-        
+        coords = [(col1_x, row1_y), (col2_x, row1_y), (col1_x, row2_y), (col2_x, row2_y)]
+
         for idx, opt in enumerate(options[:4]):
             opt_letter = chr(65 + idx)
             opt_val = opt
@@ -258,31 +295,29 @@ def draw_options_standard(draw, options, opt_y_start, font_opt, fill_color=(15, 
                 opt_val = opt[3:].strip()
 
             cx, cy = coords[idx]
-            x1, y1 = cx - box_w/2, cy - box_h/2
-            x2, y2 = cx + box_w/2, cy + box_h/2
-            
+            x1, y1 = cx - box_w / 2, cy - box_h / 2
+            x2, y2 = cx + box_w / 2, cy + box_h / 2
+
             draw.rounded_rectangle([(x1, y1), (x2, y2)], radius=15, fill=fill_color, outline=outline_color, width=2)
-            
-            circle_r = 14
-            circle_cx = x1 + circle_r + 10
-            circle_cy = cy
-            draw.ellipse([(circle_cx - circle_r, circle_cy - circle_r), (circle_cx + circle_r, circle_cy + circle_r)], fill=(56, 189, 248, 65), outline=(56, 189, 248), width=2)
-            draw_teaser_text_with_shadow(draw, opt_letter, circle_cx, circle_cy, font_opt, text_color=(255, 255, 255), anchor="mm")
-            
-            draw_fitted_option_text(draw, opt_val, circle_cx + circle_r + 10, cy, font_opt, max_w=box_w - (circle_r * 2 + 25), anchor="lm")
+            circle_r = min(15, max(12, int(box_h * 0.28)))
+            circle_cx = x1 + circle_r + 12
+            _draw_option_letter_circle(draw, circle_cx, cy, opt_letter, font_opt, circle_r=circle_r, accent_color=accent_color)
+            draw_fitted_option_text(draw, opt_val, circle_cx + circle_r + 10, cy, font_opt, max_w=box_w - (circle_r * 2 + 28), anchor="lm", allow_wrap=True)
         return opt_y_start + total_grid_h
     else:
-        box_w, box_h = 500, 44
-        gap_y = 8
-        total_h = len(options) * box_h + (len(options) - 1) * gap_y
+        box_w = 540
+        box_h = box_h_override if box_h_override else 44
+        gap_y = gap_override if gap_override is not None else 8
+        count = max(len(options[:4]), 1)
+        total_h = count * box_h + (count - 1) * gap_y
         if opt_y_start + total_h > max_allowed_y:
             overflow = (opt_y_start + total_h) - max_allowed_y
-            box_h = max(32, box_h - int(overflow / max(len(options), 1)) - 2)
+            box_h = max(30, box_h - int(math.ceil(overflow / count)))
             gap_y = max(4, gap_y - 2)
-            total_h = len(options) * box_h + (len(options) - 1) * gap_y
+            total_h = count * box_h + (count - 1) * gap_y
             if opt_y_start + total_h > max_allowed_y:
-                opt_y_start = max(180, max_allowed_y - total_h)
-                
+                opt_y_start = max(floor_y, max_allowed_y - total_h)
+
         for idx, opt in enumerate(options[:4]):
             opt_letter = chr(65 + idx)
             opt_val = opt
@@ -293,435 +328,532 @@ def draw_options_standard(draw, options, opt_y_start, font_opt, fill_color=(15, 
                 opt_letter = opt[0].upper()
                 opt_val = opt[3:].strip()
 
-            cy = opt_y_start + box_h/2 + idx * (box_h + gap_y)
-            x1 = W/2 - box_w/2
-            y1 = cy - box_h/2
-            x2 = W/2 + box_w/2
-            y2 = cy + box_h/2
-            
+            cy = opt_y_start + box_h / 2 + idx * (box_h + gap_y)
+            x1, y1 = W / 2 - box_w / 2, cy - box_h / 2
+            x2, y2 = W / 2 + box_w / 2, cy + box_h / 2
+
             draw.rounded_rectangle([(x1, y1), (x2, y2)], radius=12, fill=fill_color, outline=outline_color, width=2)
-            
-            circle_r = 14
+            circle_r = min(15, max(11, int(box_h * 0.30)))
             circle_cx = x1 + circle_r + 12
-            circle_cy = cy
-            draw.ellipse([(circle_cx - circle_r, circle_cy - circle_r), (circle_cx + circle_r, circle_cy + circle_r)], fill=(56, 189, 248, 65), outline=(56, 189, 248), width=2)
-            draw_teaser_text_with_shadow(draw, opt_letter, circle_cx, circle_cy, font_opt, text_color=(255, 255, 255), anchor="mm")
-            
-            draw_fitted_option_text(draw, opt_val, circle_cx + circle_r + 12, cy, font_opt, max_w=box_w - (circle_r * 2 + 30), anchor="lm")
+            _draw_option_letter_circle(draw, circle_cx, cy, opt_letter, font_opt, circle_r=circle_r, accent_color=accent_color)
+            draw_fitted_option_text(draw, opt_val, circle_cx + circle_r + 12, cy, font_opt, max_w=box_w - (circle_r * 2 + 32), anchor="lm", allow_wrap=True)
         return opt_y_start + total_h
 
-def draw_options_capsule(draw, options, opt_y_start, font_opt):
-    max_opt_w = 0
-    for opt in options:
-        w = font_opt.getlength(opt)
-        if w > max_opt_w:
-            max_opt_w = w
-            
+def draw_options_capsule(
+    draw, options, opt_y_start, font_opt,
+    fill_color=(15, 23, 42, 165), outline_color=(129, 140, 248, 120),
+    accent_color=(129, 140, 248), box_h_override=None, gap_override=None, min_opt_y=None
+):
+    max_opt_w = max((font_opt.getlength(opt) for opt in options), default=0)
     use_vertical = (max_opt_w > 200) or (len(options) != 4)
-    fill_color = (15, 23, 42, 120)
-    outline_color = (255, 255, 255, 35)
-    max_allowed_y = 585
-    
+    max_allowed_y = 584
+    floor_y = min_opt_y if min_opt_y is not None else 180
+
     if not use_vertical:
-        col1_x = W / 2 - 135
-        col2_x = W / 2 + 135
-        box_w, box_h = 240, 54
-        gap_y = 12
+        col1_x, col2_x = W / 2 - 135, W / 2 + 135
+        box_w = 240
+        box_h = box_h_override if box_h_override else 54
+        gap_y = gap_override if gap_override is not None else 12
         total_grid_h = box_h * 2 + gap_y
-        
+
         if opt_y_start + total_grid_h > max_allowed_y:
             overflow = (opt_y_start + total_grid_h) - max_allowed_y
-            box_h = max(38, box_h - int(overflow / 2) - 2)
+            box_h = max(36, box_h - int(overflow / 2) - 2)
             gap_y = max(6, gap_y - 2)
             total_grid_h = box_h * 2 + gap_y
             if opt_y_start + total_grid_h > max_allowed_y:
-                opt_y_start = max(180, max_allowed_y - total_grid_h)
-        
-        row1_y = opt_y_start + box_h/2
+                opt_y_start = max(floor_y, max_allowed_y - total_grid_h)
+
+        row1_y = opt_y_start + box_h / 2
         row2_y = row1_y + box_h + gap_y
-        
-        coords = [
-            (col1_x, row1_y), (col2_x, row1_y),
-            (col1_x, row2_y), (col2_x, row2_y)
-        ]
-        
+        coords = [(col1_x, row1_y), (col2_x, row1_y), (col1_x, row2_y), (col2_x, row2_y)]
+
         for idx, opt in enumerate(options[:4]):
+            opt_letter = chr(65 + idx)
+            opt_val = re.sub(r'^[a-dA-D][\.\)\:\]]\s*', '', str(opt)).strip()
             cx, cy = coords[idx]
-            x1, y1 = cx - box_w/2, cy - box_h/2
-            x2, y2 = cx + box_w/2, cy + box_h/2
-            
-            draw.rounded_rectangle([(x1, y1), (x2, y2)], radius=box_h/2, fill=fill_color, outline=outline_color, width=2)
-            draw_fitted_option_text(draw, opt, cx, cy, font_opt, max_w=box_w - 20, anchor="mm")
+            x1, y1 = cx - box_w / 2, cy - box_h / 2
+            x2, y2 = cx + box_w / 2, cy + box_h / 2
+
+            draw.rounded_rectangle([(x1, y1), (x2, y2)], radius=box_h / 2, fill=fill_color, outline=outline_color, width=2)
+            circle_r = min(15, max(12, int(box_h * 0.28)))
+            circle_cx = x1 + circle_r + 12
+            _draw_option_letter_circle(draw, circle_cx, cy, opt_letter, font_opt, circle_r=circle_r, accent_color=accent_color)
+            draw_fitted_option_text(draw, opt_val, circle_cx + circle_r + 10, cy, font_opt, max_w=box_w - (circle_r * 2 + 28), anchor="lm", allow_wrap=True)
         return opt_y_start + total_grid_h
     else:
-        box_w, box_h = 500, 44
-        gap_y = 8
-        total_h = len(options) * box_h + (len(options) - 1) * gap_y
+        box_w = 540
+        box_h = box_h_override if box_h_override else 44
+        gap_y = gap_override if gap_override is not None else 8
+        count = max(len(options[:4]), 1)
+        total_h = count * box_h + (count - 1) * gap_y
         if opt_y_start + total_h > max_allowed_y:
             overflow = (opt_y_start + total_h) - max_allowed_y
-            box_h = max(32, box_h - int(overflow / max(len(options), 1)) - 2)
+            box_h = max(30, box_h - int(math.ceil(overflow / count)))
             gap_y = max(4, gap_y - 2)
-            total_h = len(options) * box_h + (len(options) - 1) * gap_y
+            total_h = count * box_h + (count - 1) * gap_y
             if opt_y_start + total_h > max_allowed_y:
-                opt_y_start = max(180, max_allowed_y - total_h)
-                
+                opt_y_start = max(floor_y, max_allowed_y - total_h)
+
         for idx, opt in enumerate(options[:4]):
-            cy = opt_y_start + box_h/2 + idx * (box_h + gap_y)
-            x1 = W/2 - box_w/2
-            y1 = cy - box_h/2
-            x2 = W/2 + box_w/2
-            y2 = cy + box_h/2
-            
-            draw.rounded_rectangle([(x1, y1), (x2, y2)], radius=box_h/2, fill=fill_color, outline=outline_color, width=2)
-            draw_fitted_option_text(draw, opt, x1 + 25, cy, font_opt, max_w=box_w - 45, anchor="lm")
+            opt_letter = chr(65 + idx)
+            opt_val = re.sub(r'^[a-dA-D][\.\)\:\]]\s*', '', str(opt)).strip()
+            cy = opt_y_start + box_h / 2 + idx * (box_h + gap_y)
+            x1, y1 = W / 2 - box_w / 2, cy - box_h / 2
+            x2, y2 = W / 2 + box_w / 2, cy + box_h / 2
+
+            draw.rounded_rectangle([(x1, y1), (x2, y2)], radius=box_h / 2, fill=fill_color, outline=outline_color, width=2)
+            circle_r = min(15, max(11, int(box_h * 0.30)))
+            circle_cx = x1 + circle_r + 14
+            _draw_option_letter_circle(draw, circle_cx, cy, opt_letter, font_opt, circle_r=circle_r, accent_color=accent_color)
+            draw_fitted_option_text(draw, opt_val, circle_cx + circle_r + 12, cy, font_opt, max_w=box_w - (circle_r * 2 + 36), anchor="lm", allow_wrap=True)
         return opt_y_start + total_h
 
-def draw_options_cropped(draw, options, opt_y_start, font_opt):
-    max_opt_w = 0
-    for opt in options:
-        w = font_opt.getlength(opt)
-        if w > max_opt_w:
-            max_opt_w = w
-            
+def draw_options_cropped(
+    draw, options, opt_y_start, font_opt,
+    fill_color=(8, 22, 38, 175), outline_color=(56, 189, 248, 150),
+    accent_color=(56, 189, 248), box_h_override=None, gap_override=None, min_opt_y=None
+):
+    max_opt_w = max((font_opt.getlength(opt) for opt in options), default=0)
     use_vertical = (max_opt_w > 200) or (len(options) != 4)
-    fill_color = (15, 23, 42, 120)
-    outline_color = (14, 165, 233, 140)
-    max_allowed_y = 585
-    
+    max_allowed_y = 584
+    floor_y = min_opt_y if min_opt_y is not None else 180
+
     if not use_vertical:
-        col1_x = W / 2 - 135
-        col2_x = W / 2 + 135
-        box_w, box_h = 240, 52
-        gap_y = 12
+        col1_x, col2_x = W / 2 - 135, W / 2 + 135
+        box_w = 240
+        box_h = box_h_override if box_h_override else 52
+        gap_y = gap_override if gap_override is not None else 12
         c = 10
         total_grid_h = box_h * 2 + gap_y
-        
+
         if opt_y_start + total_grid_h > max_allowed_y:
             overflow = (opt_y_start + total_grid_h) - max_allowed_y
-            box_h = max(38, box_h - int(overflow / 2) - 2)
+            box_h = max(36, box_h - int(overflow / 2) - 2)
             gap_y = max(6, gap_y - 2)
             total_grid_h = box_h * 2 + gap_y
             if opt_y_start + total_grid_h > max_allowed_y:
-                opt_y_start = max(180, max_allowed_y - total_grid_h)
-        
-        row1_y = opt_y_start + box_h/2
+                opt_y_start = max(floor_y, max_allowed_y - total_grid_h)
+
+        row1_y = opt_y_start + box_h / 2
         row2_y = row1_y + box_h + gap_y
-        
-        coords = [
-            (col1_x, row1_y), (col2_x, row1_y),
-            (col1_x, row2_y), (col2_x, row2_y)
-        ]
-        
+        coords = [(col1_x, row1_y), (col2_x, row1_y), (col1_x, row2_y), (col2_x, row2_y)]
+
         for idx, opt in enumerate(options[:4]):
+            opt_letter = chr(65 + idx)
+            opt_val = re.sub(r'^[a-dA-D][\.\)\:\]]\s*', '', str(opt)).strip()
             cx, cy = coords[idx]
-            x1, y1 = cx - box_w/2, cy - box_h/2
-            x2, y2 = cx + box_w/2, cy + box_h/2
-            
+            x1, y1 = cx - box_w / 2, cy - box_h / 2
+            x2, y2 = cx + box_w / 2, cy + box_h / 2
+
             points = [
                 (x1 + c, y1), (x2 - c, y1), (x2, y1 + c), (x2, y2 - c),
                 (x2 - c, y2), (x1 + c, y2), (x1, y2 - c), (x1, y1 + c)
             ]
             draw.polygon(points, fill=fill_color, outline=outline_color)
-            draw_fitted_option_text(draw, opt, cx, cy, font_opt, max_w=box_w - 20, anchor="mm")
+            circle_r = min(15, max(12, int(box_h * 0.28)))
+            circle_cx = x1 + circle_r + 12
+            _draw_option_letter_circle(draw, circle_cx, cy, opt_letter, font_opt, circle_r=circle_r, accent_color=accent_color)
+            draw_fitted_option_text(draw, opt_val, circle_cx + circle_r + 10, cy, font_opt, max_w=box_w - (circle_r * 2 + 28), anchor="lm", allow_wrap=True)
         return opt_y_start + total_grid_h
     else:
-        box_w, box_h = 500, 44
-        gap_y = 8
+        box_w = 540
+        box_h = box_h_override if box_h_override else 44
+        gap_y = gap_override if gap_override is not None else 8
         c = 8
-        total_h = len(options) * box_h + (len(options) - 1) * gap_y
+        count = max(len(options[:4]), 1)
+        total_h = count * box_h + (count - 1) * gap_y
         if opt_y_start + total_h > max_allowed_y:
             overflow = (opt_y_start + total_h) - max_allowed_y
-            box_h = max(32, box_h - int(overflow / max(len(options), 1)) - 2)
+            box_h = max(30, box_h - int(math.ceil(overflow / count)))
             gap_y = max(4, gap_y - 2)
-            total_h = len(options) * box_h + (len(options) - 1) * gap_y
+            total_h = count * box_h + (count - 1) * gap_y
             if opt_y_start + total_h > max_allowed_y:
-                opt_y_start = max(180, max_allowed_y - total_h)
-                
+                opt_y_start = max(floor_y, max_allowed_y - total_h)
+
         for idx, opt in enumerate(options[:4]):
-            cy = opt_y_start + box_h/2 + idx * (box_h + gap_y)
-            x1 = W/2 - box_w/2
-            y1 = cy - box_h/2
-            x2 = W/2 + box_w/2
-            y2 = cy + box_h/2
-            
+            opt_letter = chr(65 + idx)
+            opt_val = re.sub(r'^[a-dA-D][\.\)\:\]]\s*', '', str(opt)).strip()
+            cy = opt_y_start + box_h / 2 + idx * (box_h + gap_y)
+            x1, y1 = W / 2 - box_w / 2, cy - box_h / 2
+            x2, y2 = W / 2 + box_w / 2, cy + box_h / 2
+
             points = [
                 (x1 + c, y1), (x2 - c, y1), (x2, y1 + c), (x2, y2 - c),
                 (x2 - c, y2), (x1 + c, y2), (x1, y2 - c), (x1, y1 + c)
             ]
             draw.polygon(points, fill=fill_color, outline=outline_color)
-            draw_fitted_option_text(draw, opt, x1 + 25, cy, font_opt, max_w=box_w - 45, anchor="lm")
+            circle_r = min(15, max(11, int(box_h * 0.30)))
+            circle_cx = x1 + circle_r + 14
+            _draw_option_letter_circle(draw, circle_cx, cy, opt_letter, font_opt, circle_r=circle_r, accent_color=accent_color)
+            draw_fitted_option_text(draw, opt_val, circle_cx + circle_r + 12, cy, font_opt, max_w=box_w - (circle_r * 2 + 36), anchor="lm", allow_wrap=True)
         return opt_y_start + total_h
 
 
-# --- Layout Cards Drawing Engines ---
+def compute_balanced_card_rhythm(
+    data: Dict[str, Any],
+    f_sub: ImageFont.ImageFont,
+    font_bold_path: pathlib.Path,
+    f_options: ImageFont.ImageFont,
+    q_max_w: int = 540,
+    series_max_w: int = 496,
+    extra_box_h: int = 0
+) -> Dict[str, Any]:
+    """
+    Computes proportional vertical coordinates within the 656x656 safe interior [50..584]
+    guarantees strict card-to-option separation (card_y2 + 12 <= opt_y_start), adaptive
+    question/series/option shrinking for long riddles, and balanced gaps for short puzzles.
+    """
+    # 1. Adaptive question header (shrink if >2 lines so question never eats series/option budget)
+    q_font = f_sub
+    q_font_path = getattr(f_sub, 'path', None)
+    q_sz = getattr(f_sub, 'size', 24)
+    wrapped_q = wrap_text(data["question_header"], q_font, q_max_w)
+    while len(wrapped_q) > 2 and q_sz > 18 and q_font_path:
+        q_sz -= 2
+        q_font = ImageFont.truetype(str(q_font_path), q_sz)
+        wrapped_q = wrap_text(data["question_header"], q_font, q_max_w)
+    q_lh = max(22, int(q_sz * 1.18))
+    q_block_h = max(q_lh, len(wrapped_q) * q_lh)
+
+    # 2. Compute option layout & compact fallback if total puzzle is unusually tall
+    options = data.get("options", [])
+    max_opt_w = max((f_options.getlength(opt) for opt in options), default=0)
+    use_vertical = (max_opt_w > 200) or (len(options) != 4)
+    opt_count = max(len(options[:4]), 1)
+
+    opt_box_h = 44 if use_vertical else 56
+    opt_gap = 8 if use_vertical else 16
+    opt_block_h = (opt_count * opt_box_h + max(0, opt_count - 1) * opt_gap) if use_vertical else (opt_box_h * 2 + opt_gap)
+
+    top_min, max_bottom, header_h = 52, 582, 38
+    min_gaps_total = 40  # min 12 + 12 + 16
+    avail_series = max_bottom - top_min - header_h - q_block_h - opt_block_h - extra_box_h - min_gaps_total
+    if avail_series < 120:
+        opt_box_h = 36 if use_vertical else 46
+        opt_gap = 6 if use_vertical else 10
+        opt_block_h = (opt_count * opt_box_h + max(0, opt_count - 1) * opt_gap) if use_vertical else (opt_box_h * 2 + opt_gap)
+        avail_series = max_bottom - top_min - header_h - q_block_h - opt_block_h - extra_box_h - min_gaps_total
+
+    max_series_budget = max(84, min(230, avail_series))
+    f_series_adapt, wrapped_series, lh, raw_box_h = compute_adaptive_series_layout(
+        data["series"], font_bold_path, max_w=series_max_w, max_h=max_series_budget, base_sz=38, min_sz=14
+    )
+    box_h = min(max_series_budget, max(raw_box_h, 88)) if avail_series >= 88 else max(raw_box_h, 76)
+
+    # 3. Distribute vertical slack evenly, strictly enforcing card_y2 + 12 <= opt_y_start & opt_end <= 582
+    total_content_h = header_h + q_block_h + box_h + extra_box_h + opt_block_h
+    slack = max(36, (max_bottom - top_min) - total_content_h)
+
+    gap_hdr_q = max(14, min(32, int(slack * 0.24)))
+    gap_q_card = max(12, min(28, int(slack * 0.24)))
+    gap_card_opt = max(16, min(36, int(slack * 0.28)))
+    used_inner_h = total_content_h + gap_hdr_q + gap_q_card + gap_card_opt
+
+    top_start = max(top_min, min(92, top_min + ((max_bottom - top_min) - used_inner_h) // 2))
+    # Compress gaps cleanly if tall content would exceed max_bottom
+    overflow = (top_start + used_inner_h) - max_bottom
+    if overflow > 0:
+        top_start = max(top_min, top_start - overflow)
+        rem_over = (top_start + used_inner_h) - max_bottom
+        if rem_over > 0:
+            shrink = min(rem_over, max(0, gap_hdr_q - 10) + max(0, gap_q_card - 10) + max(0, gap_card_opt - 12))
+            if shrink > 0:
+                gap_hdr_q = max(10, gap_hdr_q - int(shrink * 0.34))
+                gap_q_card = max(10, gap_q_card - int(shrink * 0.33))
+                gap_card_opt = max(12, gap_card_opt - int(shrink * 0.33))
+
+    header_y = top_start + 18
+    q_start_y = top_start + header_h + gap_hdr_q + (q_lh // 2)
+    card_y1 = top_start + header_h + gap_hdr_q + q_block_h + gap_q_card
+    card_y2 = card_y1 + box_h + extra_box_h
+    opt_y_start = card_y2 + gap_card_opt
+    if opt_y_start + opt_block_h > max_bottom:
+        opt_y_start = max(card_y2 + 10, max_bottom - opt_block_h)
+
+    return {
+        "header_y": header_y,
+        "f_q_adapt": q_font,
+        "wrapped_q": wrapped_q,
+        "q_start_y": q_start_y,
+        "q_lh": q_lh,
+        "f_series_adapt": f_series_adapt,
+        "wrapped_series": wrapped_series,
+        "lh": lh,
+        "card_y1": card_y1,
+        "card_y2": card_y2,
+        "opt_y_start": opt_y_start,
+        "opt_box_h": opt_box_h,
+        "opt_gap": opt_gap,
+    }
+
+
+def _draw_styled_layout_core(
+    draw, data, fonts, *,
+    title_text: str, title_color, q_color, series_color,
+    draw_card_box_fn, series_max_w: int = 496, extra_box_h: int = 0,
+    date_prefix: str = "", date_color=(255, 255, 255, 170),
+    q_prefix: str = "", series_fmt_fn=None, opt_style: str = "standard",
+    opt_fill=(12, 18, 34, 185), opt_outline=(255, 255, 255, 45),
+    badge_accent=(56, 189, 248)
+):
+    """Shared balanced layout renderer for all 10 rotating Brain Teaser card templates."""
+    f_header, f_sub, f_series, f_options, f_watermark, f_date = fonts
+    font_bold_path = getattr(f_series, 'path', ARCHIVE_DIR.parent / "fonts" / "Roboto-Bold.ttf")
+    r = compute_balanced_card_rhythm(
+        data, f_sub, font_bold_path, f_options,
+        q_max_w=540, series_max_w=series_max_w, extra_box_h=extra_box_h
+    )
+    draw_teaser_text_with_shadow(draw, title_text, 328, r["header_y"], f_header, text_color=title_color)
+    if data.get("date"):
+        draw_teaser_text_with_shadow(draw, f"{date_prefix}{data['date']}", 616, 32, f_date, text_color=date_color, anchor="rt")
+
+    for idx, line in enumerate(r["wrapped_q"]):
+        prefix = q_prefix if (idx == 0 and q_prefix) else ""
+        draw_teaser_text_with_shadow(draw, f"{prefix}{line}", 328, r["q_start_y"] + idx * r["q_lh"], r["f_q_adapt"], text_color=q_color)
+
+    card_y1, card_y2 = r["card_y1"], r["card_y2"]
+    draw_card_box_fn(draw, 58, card_y1, 598, card_y2)
+
+    lines = r["wrapped_series"]
+    lh = r["lh"]
+    inner_top = card_y1 + extra_box_h
+    content_h = len(lines) * lh
+    s_y = inner_top + ((card_y2 - inner_top) - content_h) // 2 + lh // 2
+    for line in lines:
+        txt = series_fmt_fn(line) if series_fmt_fn else line
+        draw_teaser_text_with_shadow(draw, txt, 328, s_y, r["f_series_adapt"], text_color=series_color)
+        s_y += lh
+
+    min_opt_y = card_y2 + 10
+    if opt_style == "capsule":
+        draw_options_capsule(
+            draw, data["options"], r["opt_y_start"], f_options,
+            fill_color=opt_fill, outline_color=opt_outline, accent_color=badge_accent,
+            box_h_override=r["opt_box_h"], gap_override=r["opt_gap"], min_opt_y=min_opt_y
+        )
+    elif opt_style == "cropped":
+        draw_options_cropped(
+            draw, data["options"], r["opt_y_start"], f_options,
+            fill_color=opt_fill, outline_color=opt_outline, accent_color=badge_accent,
+            box_h_override=r["opt_box_h"], gap_override=r["opt_gap"], min_opt_y=min_opt_y
+        )
+    else:
+        draw_options_standard(
+            draw, data["options"], r["opt_y_start"], f_options,
+            fill_color=opt_fill, outline_color=opt_outline, accent_color=badge_accent,
+            box_h_override=r["opt_box_h"], gap_override=r["opt_gap"], min_opt_y=min_opt_y
+        )
+
+
+# --- Layout Cards Drawing Engines (10 Distinct Curated Templates) ---
 
 def draw_layout_1(draw, data, fonts):
-    f_header, f_sub, f_series, f_options, f_watermark, f_date = fonts
-    card_x1, card_x2 = 78, 578
-    draw_teaser_text_with_shadow(draw, "Daily Brain Teaser:-", 328, 70, f_header, text_color=(251, 191, 36))
-    if data.get("date"):
-        draw_teaser_text_with_shadow(draw, data["date"], 616, 35, f_date, text_color=(255, 255, 255, 160), anchor="rt")
-    wrapped_q = wrap_text(data["question_header"], f_sub, 560)
-    current_y = 125
-    for line in wrapped_q:
-        draw_teaser_text_with_shadow(draw, line, 328, current_y, f_sub, text_color=(229, 231, 235))
-        current_y += 28
-    font_bold_path = getattr(f_series, 'path', ARCHIVE_DIR.parent / "fonts" / "Roboto-Bold.ttf")
-    max_series_h = min(210, 585 - current_y - 140 - 15)
-    f_series_adapt, wrapped_series, lh, box_h = compute_adaptive_series_layout(
-        data["series"], font_bold_path, max_w=460, max_h=max_series_h
+    def _box(d, x1, y1, x2, y2):
+        d.rounded_rectangle([(x1, y1), (x2, y2)], radius=20, fill=(10, 15, 35, 205), outline=(56, 189, 248, 130), width=2)
+    _draw_styled_layout_core(
+        draw, data, fonts, title_text="Daily Brain Teaser:-",
+        title_color=(253, 224, 71), q_color=(241, 245, 249), series_color=(103, 232, 249),
+        draw_card_box_fn=_box, opt_fill=(10, 15, 35, 195), opt_outline=(56, 189, 248, 95),
+        badge_accent=(56, 189, 248)
     )
-    card_y1 = current_y + 12
-    card_y2 = card_y1 + box_h
-    draw.rounded_rectangle([(card_x1, card_y1), (card_x2, card_y2)], radius=20, fill=(15, 23, 42, 140), outline=(255, 255, 255, 45), width=2)
-    s_y = card_y1 + 13 + lh // 2
-    for line in wrapped_series:
-        draw_teaser_text_with_shadow(draw, line, 328, s_y, f_series_adapt, text_color=(56, 189, 248))
-        s_y += lh
-    draw_options_standard(draw, data["options"], card_y2 + 16, f_options)
 
 def draw_layout_2(draw, data, fonts):
-    f_header, f_sub, f_series, f_options, f_watermark, f_date = fonts
-    card_x1, card_x2 = 78, 578
-    draw_teaser_text_with_shadow(draw, "Brain Teaser Daily", 328, 70, f_header, text_color=(56, 189, 248))
-    if data.get("date"):
-        draw_teaser_text_with_shadow(draw, data["date"], 616, 35, f_date, text_color=(255, 255, 255, 160), anchor="rt")
-    wrapped_q = wrap_text(data["question_header"], f_sub, 560)
-    current_y = 125
-    for line in wrapped_q:
-        draw_teaser_text_with_shadow(draw, line, 328, current_y, f_sub, text_color=(255, 255, 255))
-        current_y += 28
-    font_bold_path = getattr(f_series, 'path', ARCHIVE_DIR.parent / "fonts" / "Roboto-Bold.ttf")
-    max_series_h = min(210, 585 - current_y - 140 - 15)
-    f_series_adapt, wrapped_series, lh, box_h = compute_adaptive_series_layout(
-        data["series"], font_bold_path, max_w=460, max_h=max_series_h
+    def _box(d, x1, y1, x2, y2):
+        d.rounded_rectangle([(x1 - 3, y1 - 3), (x2 + 3, y2 + 3)], radius=23, outline=(52, 211, 153, 180), width=3)
+        d.rounded_rectangle([(x1, y1), (x2, y2)], radius=20, fill=(6, 18, 16, 220), outline=(255, 255, 255, 55), width=1)
+    _draw_styled_layout_core(
+        draw, data, fonts, title_text="Brain Teaser Daily",
+        title_color=(110, 231, 183), q_color=(243, 244, 246), series_color=(74, 222, 128),
+        draw_card_box_fn=_box, opt_fill=(6, 18, 16, 205), opt_outline=(52, 211, 153, 110),
+        badge_accent=(52, 211, 153)
     )
-    card_y1 = current_y + 12
-    card_y2 = card_y1 + box_h
-    draw.rounded_rectangle([(card_x1 - 3, card_y1 - 3), (card_x2 + 3, card_y2 + 3)], radius=23, outline=(34, 197, 94, 180), width=3)
-    draw.rounded_rectangle([(card_x1, card_y1), (card_x2, card_y2)], radius=20, fill=(0, 0, 0, 220), outline=(255, 255, 255, 60), width=1)
-    s_y = card_y1 + 13 + lh // 2
-    for line in wrapped_series:
-        draw_teaser_text_with_shadow(draw, line, 328, s_y, f_series_adapt, text_color=(34, 197, 94))
-        s_y += lh
-    draw_options_standard(draw, data["options"], card_y2 + 16, f_options, fill_color=(0, 0, 0, 200), outline_color=(34, 197, 94, 80))
 
 def draw_layout_3(draw, data, fonts):
-    f_header, f_sub, f_series, f_options, f_watermark, f_date = fonts
-    card_x1, card_x2 = 78, 578
-    draw_teaser_text_with_shadow(draw, "★ DAILY CHALLENGE ★", 328, 70, f_header, text_color=(245, 158, 11))
-    if data.get("date"):
-        draw_teaser_text_with_shadow(draw, data["date"], 616, 35, f_date, text_color=(255, 255, 255, 140), anchor="rt")
-    wrapped_q = wrap_text(data["question_header"], f_sub, 560)
-    current_y = 125
-    for line in wrapped_q:
-        draw_teaser_text_with_shadow(draw, line, 328, current_y, f_sub, text_color=(254, 243, 199))
-        current_y += 28
-    font_bold_path = getattr(f_series, 'path', ARCHIVE_DIR.parent / "fonts" / "Roboto-Bold.ttf")
-    max_series_h = min(210, 585 - current_y - 140 - 15)
-    f_series_adapt, wrapped_series, lh, box_h = compute_adaptive_series_layout(
-        data["series"], font_bold_path, max_w=460, max_h=max_series_h
+    def _box(d, x1, y1, x2, y2):
+        d.rounded_rectangle([(x1, y1), (x2, y2)], radius=20, fill=(24, 15, 8, 220), outline=(245, 158, 11, 210), width=2)
+        d.rounded_rectangle([(x1 + 6, y1 + 6), (x2 - 6, y2 - 6)], radius=14, outline=(251, 191, 36, 95), width=1)
+    _draw_styled_layout_core(
+        draw, data, fonts, title_text="* DAILY CHALLENGE *",
+        title_color=(251, 191, 36), q_color=(254, 243, 199), series_color=(252, 211, 77),
+        draw_card_box_fn=_box, opt_fill=(24, 15, 8, 205), opt_outline=(245, 158, 11, 130),
+        badge_accent=(245, 158, 11)
     )
-    card_y1 = current_y + 12
-    card_y2 = card_y1 + box_h
-    draw.rounded_rectangle([(card_x1, card_y1), (card_x2, card_y2)], radius=20, fill=(30, 20, 10, 160), outline=(245, 158, 11, 200), width=2)
-    draw.rounded_rectangle([(card_x1 + 6, card_y1 + 6), (card_x2 - 6, card_y2 - 6)], radius=14, outline=(245, 158, 11, 100), width=1)
-    s_y = card_y1 + 13 + lh // 2
-    for line in wrapped_series:
-        draw_teaser_text_with_shadow(draw, line, 328, s_y, f_series_adapt, text_color=(245, 158, 11))
-        s_y += lh
-    draw_options_standard(draw, data["options"], card_y2 + 16, f_options, fill_color=(30, 20, 10, 140), outline_color=(245, 158, 11, 120))
 
 def draw_layout_4(draw, data, fonts):
-    f_header, f_sub, f_series, f_options, f_watermark, f_date = fonts
-    draw_teaser_text_with_shadow(draw, "Brain Teaser", 328, 70, f_header, text_color=(236, 72, 153))
-    if data.get("date"):
-        draw_teaser_text_with_shadow(draw, data["date"], 616, 35, f_date, text_color=(255, 255, 255, 160), anchor="rt")
-    wrapped_q = wrap_text(data["question_header"], f_sub, 480)
-    q_box_h = len(wrapped_q) * 26 + 20
-    q_y1 = 120
-    q_y2 = q_y1 + q_box_h
-    draw.rounded_rectangle([(78, q_y1), (578, q_y2)], radius=15, fill=(15, 23, 42, 120), outline=(236, 72, 153, 60), width=1)
-    for idx, line in enumerate(wrapped_q):
-        draw_teaser_text_with_shadow(draw, line, 328, q_y1 + 10 + idx*26 + 13, f_sub, text_color=(229, 231, 235))
-    font_bold_path = getattr(f_series, 'path', ARCHIVE_DIR.parent / "fonts" / "Roboto-Bold.ttf")
-    max_series_h = min(200, 585 - q_y2 - 140 - 20)
-    f_series_adapt, wrapped_series, lh, box_h = compute_adaptive_series_layout(
-        data["series"], font_bold_path, max_w=460, max_h=max_series_h
+    def _box(d, x1, y1, x2, y2):
+        d.rounded_rectangle([(x1, y1), (x2, y2)], radius=16, fill=(20, 12, 34, 215), outline=(244, 114, 182, 185), width=2)
+    _draw_styled_layout_core(
+        draw, data, fonts, title_text="Brain Teaser",
+        title_color=(253, 224, 71), q_color=(248, 250, 252), series_color=(244, 114, 182),
+        draw_card_box_fn=_box, opt_fill=(20, 12, 34, 200), opt_outline=(244, 114, 182, 115),
+        badge_accent=(244, 114, 182)
     )
-    s_y1 = q_y2 + 15
-    s_y2 = s_y1 + box_h
-    draw.rounded_rectangle([(78, s_y1), (578, s_y2)], radius=15, fill=(15, 23, 42, 180), outline=(255, 255, 255, 50), width=2)
-    s_y = s_y1 + 12 + lh // 2
-    for line in wrapped_series:
-        draw_teaser_text_with_shadow(draw, line, 328, s_y, f_series_adapt, text_color=(236, 72, 153))
-        s_y += lh
-    draw_options_standard(draw, data["options"], s_y2 + 16, f_options)
 
 def draw_layout_5(draw, data, fonts):
-    f_header, f_sub, f_series, f_options, f_watermark, f_date = fonts
-    draw_teaser_text_with_shadow(draw, "Daily Brain Teaser", 328, 65, f_header, text_color=(99, 102, 241))
-    if data.get("date"):
-        draw_teaser_text_with_shadow(draw, data["date"], 616, 35, f_date, text_color=(255, 255, 255, 160), anchor="rt")
-    wrapped_q = wrap_text(data["question_header"], f_sub, 560)
-    current_y = 115
-    for line in wrapped_q:
-        draw_teaser_text_with_shadow(draw, line, 328, current_y, f_sub, text_color=(229, 231, 235))
-        current_y += 28
-    font_bold_path = getattr(f_series, 'path', ARCHIVE_DIR.parent / "fonts" / "Roboto-Bold.ttf")
-    max_series_h = min(200, 585 - current_y - 140 - 20)
-    f_series_adapt, wrapped_series, lh, box_h = compute_adaptive_series_layout(
-        data["series"], font_bold_path, max_w=460, max_h=max_series_h
+    def _box(d, x1, y1, x2, y2):
+        d.rounded_rectangle([(x1, y1), (x2, y2)], radius=min(22, (y2 - y1) / 2), fill=(15, 23, 52, 205), outline=(129, 140, 248, 190), width=2)
+    _draw_styled_layout_core(
+        draw, data, fonts, title_text="Daily Brain Teaser",
+        title_color=(165, 180, 252), q_color=(241, 245, 249), series_color=(129, 140, 248),
+        draw_card_box_fn=_box, opt_style="capsule", opt_fill=(15, 23, 52, 195),
+        opt_outline=(129, 140, 248, 125), badge_accent=(129, 140, 248)
     )
-    s_y1 = current_y + 15
-    s_y2 = s_y1 + box_h
-    draw.rounded_rectangle([(78, s_y1), (578, s_y2)], radius=min(22, box_h/2), fill=(15, 23, 42, 150), outline=(99, 102, 241, 100), width=2)
-    s_y = s_y1 + 12 + lh // 2
-    for line in wrapped_series:
-        draw_teaser_text_with_shadow(draw, line, 328, s_y, f_series_adapt, text_color=(99, 102, 241))
-        s_y += lh
-    draw_options_capsule(draw, data["options"], s_y2 + 16, f_options)
 
 def draw_layout_6(draw, data, fonts):
-    f_header, f_sub, f_series, f_options, f_watermark, f_date = fonts
-    draw_teaser_text_with_shadow(draw, "BRAIN TEASER CHALLENGE", 328, 70, f_header, text_color=(14, 165, 233))
-    if data.get("date"):
-        draw_teaser_text_with_shadow(draw, data["date"], 616, 35, f_date, text_color=(255, 255, 255, 140), anchor="rt")
-    wrapped_q = wrap_text(data["question_header"], f_sub, 560)
-    current_y = 125
-    for line in wrapped_q:
-        draw_teaser_text_with_shadow(draw, line, 328, current_y, f_sub, text_color=(229, 231, 235))
-        current_y += 28
-    font_bold_path = getattr(f_series, 'path', ARCHIVE_DIR.parent / "fonts" / "Roboto-Bold.ttf")
-    max_series_h = min(200, 585 - current_y - 140 - 20)
-    f_series_adapt, wrapped_series, lh, box_h = compute_adaptive_series_layout(
-        data["series"], font_bold_path, max_w=440, max_h=max_series_h
+    def _box(d, x1, y1, x2, y2):
+        c = min(20, (y2 - y1) // 4)
+        pts = [(x1 + c, y1), (x2 - c, y1), (x2, y1 + c), (x2, y2 - c), (x2 - c, y2), (x1 + c, y2), (x1, y2 - c), (x1, y1 + c)]
+        d.polygon(pts, fill=(8, 22, 38, 210), outline=(56, 189, 248, 195))
+    _draw_styled_layout_core(
+        draw, data, fonts, title_text="BRAIN TEASER CHALLENGE",
+        title_color=(56, 189, 248), q_color=(241, 245, 249), series_color=(125, 211, 252),
+        draw_card_box_fn=_box, series_max_w=476, opt_style="cropped",
+        opt_fill=(8, 22, 38, 200), opt_outline=(56, 189, 248, 145), badge_accent=(56, 189, 248)
     )
-    card_y1 = current_y + 12
-    card_y2 = card_y1 + box_h
-    x1, y1, x2, y2 = 78, card_y1, 578, card_y2
-    c = min(20, box_h // 4)
-    points = [
-        (x1 + c, y1), (x2 - c, y1), (x2, y1 + c), (x2, y2 - c),
-        (x2 - c, y2), (x1 + c, y2), (x1, y2 - c), (x1, y1 + c)
-    ]
-    draw.polygon(points, fill=(15, 23, 42, 140), outline=(14, 165, 233, 160))
-    s_y = card_y1 + 12 + lh // 2
-    for line in wrapped_series:
-        draw_teaser_text_with_shadow(draw, line, 328, s_y, f_series_adapt, text_color=(14, 165, 233))
-        s_y += lh
-    draw_options_cropped(draw, data["options"], card_y2 + 16, f_options)
 
 def draw_layout_7(draw, data, fonts):
-    f_header, f_sub, f_series, f_options, f_watermark, f_date = fonts
-    card_x1, card_x2 = 78, 578
-    draw_teaser_text_with_shadow(draw, "> DAILY CHALLENGE", 328, 70, f_header, text_color=(34, 197, 94))
-    if data.get("date"):
-        draw_teaser_text_with_shadow(draw, f"DATE: {data['date']}", 616, 35, f_date, text_color=(34, 197, 94, 200), anchor="rt")
-    wrapped_q = wrap_text(data["question_header"], f_sub, 560)
-    current_y = 125
-    for line in wrapped_q:
-        draw_teaser_text_with_shadow(draw, f"> {line}", 328, current_y, f_sub, text_color=(74, 222, 128))
-        current_y += 28
-    font_bold_path = getattr(f_series, 'path', ARCHIVE_DIR.parent / "fonts" / "Roboto-Bold.ttf")
-    max_series_h = min(200, 585 - current_y - 140 - 20)
-    f_series_adapt, wrapped_series, lh, box_h = compute_adaptive_series_layout(
-        data["series"], font_bold_path, max_w=460, max_h=max_series_h
+    def _box(d, x1, y1, x2, y2):
+        d.rounded_rectangle([(x1, y1), (x2, y2)], radius=10, fill=(4, 10, 8, 235), outline=(34, 197, 94, 180), width=2)
+        d.rounded_rectangle([(x1 + 2, y1 + 2), (x2 - 2, y1 + 25)], radius=8, fill=(14, 48, 30, 235))
+        d.ellipse([(x1 + 12, y1 + 8), (x1 + 20, y1 + 16)], fill=(239, 68, 68))
+        d.ellipse([(x1 + 27, y1 + 8), (x1 + 35, y1 + 16)], fill=(245, 158, 11))
+        d.ellipse([(x1 + 42, y1 + 8), (x1 + 50, y1 + 16)], fill=(74, 222, 128))
+    _draw_styled_layout_core(
+        draw, data, fonts, title_text="> DAILY CHALLENGE", title_color=(74, 222, 128),
+        q_color=(187, 247, 208), series_color=(74, 222, 128), draw_card_box_fn=_box,
+        series_max_w=464, extra_box_h=16, date_prefix="DATE: ", date_color=(74, 222, 128, 200),
+        q_prefix="> ", series_fmt_fn=lambda l: f"[ {l} ]", opt_fill=(4, 10, 8, 230),
+        opt_outline=(34, 197, 94, 120), badge_accent=(74, 222, 128)
     )
-    card_y1 = current_y + 12
-    card_y2 = card_y1 + box_h + 12
-    draw.rounded_rectangle([(card_x1, card_y1), (card_x2, card_y2)], radius=10, fill=(0, 0, 0, 240), outline=(34, 197, 94, 150), width=2)
-    draw.rounded_rectangle([(card_x1, card_y1), (card_x2, card_y1 + 25)], radius=10, fill=(34, 197, 94, 40))
-    draw.ellipse([(90, card_y1 + 8), (98, card_y1 + 16)], fill=(239, 68, 68))
-    draw.ellipse([(105, card_y1 + 8), (113, card_y1 + 16)], fill=(245, 158, 11))
-    draw.ellipse([(120, card_y1 + 8), (128, card_y1 + 16)], fill=(34, 197, 94))
-    s_y = card_y1 + 30 + lh // 2
-    for line in wrapped_series:
-        draw_teaser_text_with_shadow(draw, f"[ {line} ]", 328, s_y, f_series_adapt, text_color=(34, 197, 94))
-        s_y += lh
-    draw_options_standard(draw, data["options"], card_y2 + 16, f_options, fill_color=(0, 0, 0, 240), outline_color=(34, 197, 94, 100))
 
 def draw_layout_8(draw, data, fonts):
-    f_header, f_sub, f_series, f_options, f_watermark, f_date = fonts
-    card_x1, card_x2 = 78, 578
-    draw_teaser_text_with_shadow(draw, "Brain Teaser Challenge", 328, 70, f_header, text_color=(255, 255, 255))
-    if data.get("date"):
-        draw_teaser_text_with_shadow(draw, data["date"], 616, 35, f_date, text_color=(255, 255, 255, 140), anchor="rt")
-    wrapped_q = wrap_text(data["question_header"], f_sub, 560)
-    current_y = 125
-    for line in wrapped_q:
-        draw_teaser_text_with_shadow(draw, line, 328, current_y, f_sub, text_color=(229, 231, 235))
-        current_y += 28
-    font_bold_path = getattr(f_series, 'path', ARCHIVE_DIR.parent / "fonts" / "Roboto-Bold.ttf")
-    max_series_h = min(200, 585 - current_y - 140 - 20)
-    f_series_adapt, wrapped_series, lh, box_h = compute_adaptive_series_layout(
-        data["series"], font_bold_path, max_w=440, max_h=max_series_h
+    def _box(d, x1, y1, x2, y2):
+        d.rounded_rectangle([(x1, y1), (x2, y2)], radius=10, fill=(15, 20, 34, 225), outline=(251, 146, 60, 120), width=2)
+        d.rectangle([(x1, y1 + 10), (x1 + 6, y2 - 10)], fill=(251, 146, 60))
+    _draw_styled_layout_core(
+        draw, data, fonts, title_text="Brain Teaser Challenge",
+        title_color=(255, 255, 255), q_color=(226, 232, 240), series_color=(251, 146, 60),
+        draw_card_box_fn=_box, series_max_w=476, opt_fill=(15, 20, 34, 210),
+        opt_outline=(251, 146, 60, 105), badge_accent=(251, 146, 60)
     )
-    card_y1 = current_y + 12
-    card_y2 = card_y1 + box_h
-    draw.rounded_rectangle([(card_x1, card_y1), (card_x2, card_y2)], radius=8, fill=(15, 23, 42, 210), outline=(100, 116, 139, 100), width=1)
-    draw.rectangle([(card_x1, card_y1 + 10), (card_x1 + 6, card_y2 - 10)], fill=(249, 115, 22))
-    s_y = card_y1 + 13 + lh // 2
-    for line in wrapped_series:
-        draw_teaser_text_with_shadow(draw, line, 328, s_y, f_series_adapt, text_color=(249, 115, 22))
-        s_y += lh
-    draw_options_standard(draw, data["options"], card_y2 + 16, f_options, fill_color=(15, 23, 42, 180), outline_color=(100, 116, 139, 80))
 
 def draw_layout_9(draw, data, fonts):
-    f_header, f_sub, f_series, f_options, f_watermark, f_date = fonts
-    card_x1, card_x2 = 78, 578
-    draw_teaser_text_with_shadow(draw, "Mind Workout Daily", 328, 70, f_header, text_color=(253, 224, 71))
-    if data.get("date"):
-        draw_teaser_text_with_shadow(draw, data["date"], 616, 35, f_date, text_color=(255, 255, 255, 140), anchor="rt")
-    wrapped_q = wrap_text(data["question_header"], f_sub, 560)
-    current_y = 125
-    for line in wrapped_q:
-        draw_teaser_text_with_shadow(draw, line, 328, current_y, f_sub, text_color=(229, 231, 235))
-        current_y += 28
-    font_bold_path = getattr(f_series, 'path', ARCHIVE_DIR.parent / "fonts" / "Roboto-Bold.ttf")
-    max_series_h = min(200, 585 - current_y - 140 - 20)
-    f_series_adapt, wrapped_series, lh, box_h = compute_adaptive_series_layout(
-        data["series"], font_bold_path, max_w=460, max_h=max_series_h
+    def _box(d, x1, y1, x2, y2):
+        d.rounded_rectangle([(x1, y1), (x2, y2)], radius=22, fill=(16, 14, 36, 205), outline=(217, 70, 239, 195), width=2)
+        d.rounded_rectangle([(x1 + 4, y1 + 4), (x2 - 4, y2 - 4)], radius=18, outline=(103, 232, 249, 130), width=1)
+    _draw_styled_layout_core(
+        draw, data, fonts, title_text="Mind Workout Daily",
+        title_color=(253, 224, 71), q_color=(248, 250, 252), series_color=(103, 232, 249),
+        draw_card_box_fn=_box, opt_fill=(16, 14, 36, 195), opt_outline=(217, 70, 239, 130),
+        badge_accent=(217, 70, 239)
     )
-    card_y1 = current_y + 12
-    card_y2 = card_y1 + box_h
-    draw.rounded_rectangle([(card_x1, card_y1), (card_x2, card_y2)], radius=22, fill=(15, 23, 42, 100), outline=(217, 70, 239, 180), width=2)
-    draw.rounded_rectangle([(card_x1 + 3, card_y1 + 3), (card_x2 - 3, card_y2 - 3)], radius=19, outline=(6, 182, 212, 120), width=1)
-    s_y = card_y1 + 13 + lh // 2
-    for line in wrapped_series:
-        draw_teaser_text_with_shadow(draw, line, 328, s_y, f_series_adapt, text_color=(253, 224, 71))
-        s_y += lh
-    draw_options_standard(draw, data["options"], card_y2 + 16, f_options)
 
 def draw_layout_10(draw, data, fonts):
-    f_header, f_sub, f_series, f_options, f_watermark, f_date = fonts
-    card_x1, card_x2 = 78, 578
-    draw_teaser_text_with_shadow(draw, "Challenge of the Day", 328, 70, f_header, text_color=(255, 255, 255))
-    if data.get("date"):
-        draw_teaser_text_with_shadow(draw, data["date"], 616, 35, f_date, text_color=(255, 255, 255, 140), anchor="rt")
-    wrapped_q = wrap_text(data["question_header"], f_sub, 560)
-    current_y = 125
-    for line in wrapped_q:
-        draw_teaser_text_with_shadow(draw, line, 328, current_y, f_sub, text_color=(229, 231, 235))
-        current_y += 28
-    font_bold_path = getattr(f_series, 'path', ARCHIVE_DIR.parent / "fonts" / "Roboto-Bold.ttf")
-    max_series_h = min(200, 585 - current_y - 140 - 20)
-    f_series_adapt, wrapped_series, lh, box_h = compute_adaptive_series_layout(
-        data["series"], font_bold_path, max_w=460, max_h=max_series_h
+    def _box(d, x1, y1, x2, y2):
+        d.rounded_rectangle([(x1, y1), (x2, y2)], radius=16, fill=(10, 17, 32, 225), outline=(45, 212, 191, 150), width=2)
+    _draw_styled_layout_core(
+        draw, data, fonts, title_text="Challenge of the Day",
+        title_color=(255, 255, 255), q_color=(226, 232, 240), series_color=(45, 212, 191),
+        draw_card_box_fn=_box, opt_fill=(10, 17, 32, 210), opt_outline=(45, 212, 191, 110),
+        badge_accent=(45, 212, 191)
     )
-    card_y1 = current_y + 12
-    card_y2 = card_y1 + box_h
-    draw.rounded_rectangle([(card_x1, card_y1), (card_x2, card_y2)], radius=15, fill=(15, 23, 42, 230), outline=(255, 255, 255, 20), width=1)
-    s_y = card_y1 + 13 + lh // 2
-    for line in wrapped_series:
-        draw_teaser_text_with_shadow(draw, line, 328, s_y, f_series_adapt, text_color=(56, 189, 248))
-        s_y += lh
-    draw_options_standard(draw, data["options"], card_y2 + 16, f_options, fill_color=(15, 23, 42, 200), outline_color=(255, 255, 255, 15))
 
 LAYOUTS = [
     draw_layout_1, draw_layout_2, draw_layout_3, draw_layout_4, draw_layout_5,
     draw_layout_6, draw_layout_7, draw_layout_8, draw_layout_9, draw_layout_10
 ]
+
+
+class _ScaledDraw:
+    """High-DPI proxy for PIL.ImageDraw that renders logical 656x656 coordinates crisply on larger surfaces (e.g. 820x820)."""
+    def __init__(self, target_draw: ImageDraw.ImageDraw, scale: float):
+        self._d = target_draw
+        self._s = float(scale)
+        self._font_cache = {}
+
+    def _pt(self, p):
+        return (p[0] * self._s, p[1] * self._s)
+
+    def _box(self, xy):
+        return [self._pt(xy[0]), self._pt(xy[1])]
+
+    def _font(self, font):
+        if font is None or abs(self._s - 1.0) < 1e-4:
+            return font
+        fpath = getattr(font, "path", None)
+        fsz = getattr(font, "size", None)
+        if not fpath or not fsz:
+            return font
+        key = (str(fpath), fsz)
+        if key not in self._font_cache:
+            try:
+                self._font_cache[key] = ImageFont.truetype(str(fpath), max(8, int(round(fsz * self._s))))
+            except Exception:
+                self._font_cache[key] = font
+        return self._font_cache[key]
+
+    def rounded_rectangle(self, xy, radius=0, fill=None, outline=None, width=1):
+        self._d.rounded_rectangle(self._box(xy), radius=radius * self._s, fill=fill, outline=outline, width=max(1, int(round(width * self._s))))
+
+    def rectangle(self, xy, fill=None, outline=None, width=1):
+        self._d.rectangle(self._box(xy), fill=fill, outline=outline, width=max(1, int(round(width * self._s))))
+
+    def ellipse(self, xy, fill=None, outline=None, width=1):
+        self._d.ellipse(self._box(xy), fill=fill, outline=outline, width=max(1, int(round(width * self._s))))
+
+    def polygon(self, xy, fill=None, outline=None, width=1):
+        pts = [self._pt(p) for p in xy]
+        self._d.polygon(pts, fill=fill, outline=outline)
+
+    def line(self, xy, fill=None, width=1):
+        pts = [self._pt(p) for p in xy]
+        self._d.line(pts, fill=fill, width=max(1, int(round(width * self._s))))
+
+    def text(self, xy, text, fill=None, font=None, anchor=None):
+        self._d.text(self._pt(xy), text, fill=fill, font=self._font(font), anchor=anchor)
+
+
+def get_curated_theme_for_seed(date_iso: str, style_idx=None, bg_idx=None) -> Dict[str, Any]:
+    """Selects a cohesive designer theme so gradient background, box colors, and option badges harmonize."""
+    import hashlib
+    if style_idx is not None:
+        theme = dict(CURATED_THEMES[int(style_idx) % len(CURATED_THEMES)])
+        if bg_idx is not None:
+            theme["bg_idx"] = int(bg_idx) % len(BACKGROUNDS)
+        return theme
+    theme_hash = hashlib.sha256(f"theme_{date_iso}".encode()).hexdigest()
+    theme = dict(CURATED_THEMES[int(theme_hash, 16) % len(CURATED_THEMES)])
+    if bg_idx is not None:
+        theme["bg_idx"] = int(bg_idx) % len(BACKGROUNDS)
+    return theme
+
+
+def render_brainteaser_card(
+    data: Dict[str, Any],
+    font_regular_path: pathlib.Path,
+    font_bold_path: pathlib.Path,
+    layout_idx: int,
+    bg_idx: int,
+    card_size: int = 820
+) -> Image.Image:
+    """Renders a Brain Teaser card natively at crisp TrueType resolution (default 820x820)."""
+    scale = card_size / float(W)
+    card = BACKGROUNDS[bg_idx % len(BACKGROUNDS)](card_size, card_size)
+    raw_draw = ImageDraw.Draw(card)
+    scaled_draw = _ScaledDraw(raw_draw, scale) if abs(scale - 1.0) > 1e-4 else raw_draw
+    fonts = (
+        ImageFont.truetype(str(font_bold_path), 40),
+        ImageFont.truetype(str(font_regular_path), 24),
+        ImageFont.truetype(str(font_bold_path), 38),
+        ImageFont.truetype(str(font_regular_path), 26),
+        ImageFont.truetype(str(font_regular_path), 14),
+        ImageFont.truetype(str(font_regular_path), 15),
+    )
+    LAYOUTS[layout_idx % len(LAYOUTS)](scaled_draw, data, fonts)
+    f_watermark = ImageFont.truetype(str(font_regular_path), 14)
+    draw_teaser_text_with_shadow(scaled_draw, "pulse-vector", W / 2, 620, f_watermark, shadow_color=None, text_color=(255, 255, 255, 145))
+    return card
 
 # --- Standalone Pipeline API ---
 
@@ -821,53 +953,55 @@ def generate_brainteaser_slides(target_date, style_idx=None, bg_idx=None, slot=1
         raise ValueError(f"Could not parse data from {bt_path}. The file format may be invalid.")
         
     font_regular_path, font_bold_path = ensure_fonts(ARCHIVE_DIR)
-    
-    import hashlib
+
     date_iso = f"{target_date.strftime('%Y-%m-%d')}_slot{slot_num}"
-    
-    if bg_idx is not None:
-        selected_bg_idx = bg_idx
-    else:
-        bg_hash = hashlib.sha256(f"bg_{date_iso}".encode()).hexdigest()
-        selected_bg_idx = int(bg_hash, 16) % len(BACKGROUNDS)
-        
-    if style_idx is not None:
-        selected_layout_idx = style_idx
-    else:
-        layout_hash = hashlib.sha256(f"layout_{date_iso}".encode()).hexdigest()
-        selected_layout_idx = int(layout_hash, 16) % len(LAYOUTS)
-    
-    print(f"  > Selected Style Layout: {selected_layout_idx + 1}/10, Background: {selected_bg_idx + 1}/10")
-    
-    # 2. Render Showcase Styled Card (920x1060)
-    from core.teaser_card_engine import render_showcase_card
-    styled_img = render_showcase_card(
-        data,
-        w=920,
-        h=1060,
-        font_bold_path=font_bold_path,
-        font_regular_path=font_regular_path
+    theme = get_curated_theme_for_seed(date_iso, style_idx=style_idx, bg_idx=bg_idx)
+    selected_bg_idx = theme["bg_idx"]
+    selected_layout_idx = theme["layout_idx"]
+
+    print(f"  > Selected Theme '{theme['name']}' (Layout {selected_layout_idx + 1}/10, Background {selected_bg_idx + 1}/10)")
+
+    # 2. Render Crisp High-DPI Multi-Template Styled Card (820x820 native TrueType)
+    styled_img = render_brainteaser_card(
+        data, font_regular_path, font_bold_path,
+        layout_idx=selected_layout_idx, bg_idx=selected_bg_idx, card_size=820
     )
-    
+
     images_dir = processed_month_dir / "Brain_Teasers" / "Images"
     images_dir.mkdir(parents=True, exist_ok=True)
-    
+
     base_name = bt_path.stem
     styled_path = images_dir / f"{base_name}_styled.png"
     styled_img.convert("RGB").save(styled_path, "PNG")
-    print(f"  > Generated Showcase Styled image card (920x1060) at: {styled_path}")
-    
-    # 3. Render Plain Card (920x1060)
+    print(f"  > Generated Crisp Styled card (820x820) at: {styled_path}")
+
+    # 3. Render Crisp Plain Card (820x820 native TrueType) with balanced spacing
     plain_path = images_dir / f"{base_name}_plain.png"
-    plain_img = render_showcase_card(
-        data,
-        w=920,
-        h=1060,
-        font_bold_path=font_bold_path,
-        font_regular_path=font_regular_path
+    plain_size = 820
+    plain_bg_img = bg_cyberpunk(plain_size, plain_size)
+    plain_draw = _ScaledDraw(ImageDraw.Draw(plain_bg_img), plain_size / float(W))
+    font_header = ImageFont.truetype(str(font_bold_path), 44)
+    font_sub = ImageFont.truetype(str(font_regular_path), 26)
+    font_options = ImageFont.truetype(str(font_regular_path), 28)
+    f_watermark = ImageFont.truetype(str(font_regular_path), 14)
+    r_plain = compute_balanced_card_rhythm(
+        data, font_sub, font_bold_path, font_options, q_max_w=540, series_max_w=520
     )
-    plain_img.convert("RGB").save(plain_path, "PNG")
-    print(f"  > Generated Plain image card (920x1060) at: {plain_path}")
+    draw_teaser_text_with_shadow(plain_draw, "Daily Brain Teaser:-", W / 2, r_plain["header_y"], font_header)
+    for idx, line in enumerate(r_plain["wrapped_q"]):
+        draw_teaser_text_with_shadow(plain_draw, line, W / 2, r_plain["q_start_y"] + idx * r_plain["q_lh"], r_plain["f_q_adapt"])
+    s_y = r_plain["card_y1"] + 12 + r_plain["lh"] // 2
+    for line in r_plain["wrapped_series"]:
+        draw_teaser_text_with_shadow(plain_draw, line, W / 2, s_y, r_plain["f_series_adapt"], text_color=(103, 232, 249))
+        s_y += r_plain["lh"]
+    draw_options_standard(
+        plain_draw, data["options"], r_plain["opt_y_start"], font_options,
+        box_h_override=r_plain["opt_box_h"], gap_override=r_plain["opt_gap"],
+        min_opt_y=r_plain["card_y2"] + 10
+    )
+    draw_teaser_text_with_shadow(plain_draw, "pulse-vector", W / 2, 625, f_watermark, shadow_color=None)
+    plain_bg_img.convert("RGB").save(plain_path, "PNG")
+    print(f"  > Generated Crisp Plain card (820x820) at: {plain_path}")
     
     # 4. Mandatory Visual Boundaries & Layout Integrity Verification
     is_styled_ok, styled_msg = verify_brainteaser_visual_boundaries(styled_path, data)
@@ -882,6 +1016,18 @@ def generate_brainteaser_slides(target_date, style_idx=None, bg_idx=None, slot=1
         generate_brainteaser_thumbnail(target_date, slot=slot_num)
     except Exception as th_err:
         logging.warning(f"  > Warning generating teaser thumbnail: {th_err}")
+
+
+def _paste_rounded_card(canvas: Image.Image, card_img: Image.Image, card_x: int, card_y: int, radius: int = 26, accent_color=(56, 189, 248)) -> None:
+    """Pastes a puzzle card with rounded-corner clipping and a crisp theme-matched glowing outline."""
+    cw, ch = card_img.size
+    mask = Image.new("L", (cw, ch), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([(0, 0), (cw, ch)], radius=radius, fill=255)
+    canvas.paste(card_img, (card_x, card_y), mask)
+    ImageDraw.Draw(canvas).rounded_rectangle(
+        [(card_x - 2, card_y - 2), (card_x + cw + 2, card_y + ch + 2)],
+        radius=radius + 2, outline=(accent_color[0], accent_color[1], accent_color[2], 185), width=3
+    )
 
 
 def generate_brainteaser_thumbnail(target_date, slot=1) -> pathlib.Path:
@@ -911,12 +1057,17 @@ def generate_brainteaser_thumbnail(target_date, slot=1) -> pathlib.Path:
     COMPLEMENTARY_HOOKS = {
         "grid": ("FIND THE MISSING", "ONLY 5% CAN"),
         "detective": ("WHO IS LYING?", "95% ACCUSE WRONG"),
+        "pin_crack": ("CRACK THE PIN!", "ONLY 1% UNLOCK IT"),
+        "symbol_swap": ("SIGN SWAP TRAP!", "READ CAREFULLY"),
         "formula": ("BODMAS TRAP!", "CAN YOU SOLVE?"),
         "scale": ("BALANCE THE SCALE", "GENIUS TEST"),
         "sequence": ("WHAT COMES NEXT?", "CRACK THE PATTERN"),
         "oddone": ("SPOT THE IMPOSTOR", "1 DOES NOT FIT"),
         "cipher": ("DECODE THE CIPHER", "SECRET CODE"),
         "relations": ("WHO IS SHE?", "TRICKY FAMILY"),
+        "direction": ("TRACE THE PATH!", "CHECK DIRECTION"),
+        "syllogism": ("VENN LOGIC TEST", "WHICH FOLLOWS?"),
+        "calendar_clock": ("LEAP DAY TRAP!", "COUNT ODD DAYS"),
         "riddle": ("CAN YOU SOLVE?", "ONLY 1% FIGURE OUT"),
     }
     top_hook, sub_hook = COMPLEMENTARY_HOOKS.get(arch, ("CAN YOU SOLVE?", "GENIUS IQ TEST"))
@@ -936,45 +1087,60 @@ def generate_brainteaser_thumbnail(target_date, slot=1) -> pathlib.Path:
     # Paste centered puzzle card
     card_img = Image.open(styled_path).convert("RGBA")
     card_w, card_h = card_img.size
-    
+    date_iso = f"{target_date.strftime('%Y-%m-%d')}_slot{slot_num}"
+    theme = get_curated_theme_for_seed(date_iso)
+    accent = theme["accent"]
+
     draw = ImageDraw.Draw(canvas)
-    
-    if card_h > 800:
-        # Modern 920x1060 Showcase Card Thumbnail Layout
+
+    if card_h > 880:
+        # Optional 920x1060 Card Thumbnail Layout
         card_x = (W_canvas - card_w) // 2
         card_y = 310
         canvas.paste(card_img, (card_x, card_y), card_img)
-        
-        # Top Curiosity Pill & Hero Hook (Y: 90-270)
+
         badge_y = 90
         draw.rounded_rectangle([(W_canvas/2 - 280, badge_y), (W_canvas/2 + 280, badge_y + 48)], radius=24, fill=(239, 68, 68, 220), outline=(255, 255, 255, 60), width=2)
-        draw_text_with_shadow_helper(draw, "⚡ IQ SPEED TEST", W_canvas/2, badge_y + 24, f_badge, text_color=(255, 255, 255, 255))
-        
+        draw_text_with_shadow_helper(draw, "IQ SPEED TEST", W_canvas/2, badge_y + 24, f_badge, text_color=(255, 255, 255, 255))
+
         draw_text_with_shadow_helper(draw, top_hook, W_canvas/2, 175, f_hero, text_color=(251, 191, 36, 255))
         draw_text_with_shadow_helper(draw, sub_hook, W_canvas/2, 245, f_sub, text_color=(229, 231, 235, 255))
-        
-        # Bottom Urgency Pill (Y: 1460-1520)
+
         bot_y = 1460
-        draw.rounded_rectangle([(W_canvas/2 - 240, bot_y), (W_canvas/2 + 240, bot_y + 60)], radius=30, fill=(15, 23, 42, 230), outline=(56, 189, 248, 160), width=2)
-        draw_text_with_shadow_helper(draw, "⏱️ 8 SECONDS TIMER", W_canvas/2, bot_y + 30, f_sub, text_color=(56, 189, 248, 255))
+        draw.rounded_rectangle([(W_canvas/2 - 240, bot_y), (W_canvas/2 + 240, bot_y + 60)], radius=30, fill=(15, 23, 42, 230), outline=(accent[0], accent[1], accent[2], 180), width=2)
+        draw_text_with_shadow_helper(draw, "8 SECONDS TIMER", W_canvas/2, bot_y + 30, f_sub, text_color=(accent[0], accent[1], accent[2], 255))
+    elif card_w >= 800:
+        # Crisp 820x820 Card Thumbnail Layout
+        card_x = (W_canvas - card_w) // 2
+        card_y = 505
+        _paste_rounded_card(canvas, card_img, card_x, card_y, radius=28, accent_color=accent)
+
+        badge_y = 265
+        draw.rounded_rectangle([(W_canvas/2 - 240, badge_y), (W_canvas/2 + 240, badge_y + 52)], radius=26, fill=(239, 68, 68, 225), outline=(255, 255, 255, 65), width=2)
+        draw_text_with_shadow_helper(draw, "IQ SPEED TEST", W_canvas/2, badge_y + 26, f_badge, text_color=(255, 255, 255, 255))
+
+        draw_text_with_shadow_helper(draw, top_hook, W_canvas/2, 368, f_hero, text_color=(251, 191, 36, 255))
+        draw_text_with_shadow_helper(draw, sub_hook, W_canvas/2, 438, f_sub, text_color=(229, 231, 235, 255))
+
+        bot_y = 1405
+        draw.rounded_rectangle([(W_canvas/2 - 230, bot_y), (W_canvas/2 + 230, bot_y + 58)], radius=29, fill=(15, 23, 42, 230), outline=(accent[0], accent[1], accent[2], 180), width=2)
+        draw_text_with_shadow_helper(draw, "8 SECONDS TIMER", W_canvas/2, bot_y + 29, f_sub, text_color=(accent[0], accent[1], accent[2], 255))
     else:
         # Legacy 656x656 Card Thumbnail Layout
-        card_x = (W_canvas - 656) // 2
-        card_y = (H_canvas - 656) // 2
-        canvas.paste(card_img, (card_x, card_y), card_img)
-        
-        # Top Curiosity Pill & Hero Hook
-        badge_y = 380
-        draw.rounded_rectangle([(W_canvas/2 - 280, badge_y), (W_canvas/2 + 280, badge_y + 54)], radius=27, fill=(239, 68, 68, 220), outline=(255, 255, 255, 60), width=2)
-        draw_text_with_shadow_helper(draw, "⚡ IQ SPEED TEST", W_canvas/2, badge_y + 27, f_badge, text_color=(255, 255, 255, 255))
-        
-        draw_text_with_shadow_helper(draw, top_hook, W_canvas/2, 480, f_hero, text_color=(251, 191, 36, 255))
-        draw_text_with_shadow_helper(draw, sub_hook, W_canvas/2, 560, f_sub, text_color=(229, 231, 235, 255))
-        
-        # Bottom Urgency Pill
-        bot_y = 1460
-        draw.rounded_rectangle([(W_canvas/2 - 240, bot_y), (W_canvas/2 + 240, bot_y + 60)], radius=30, fill=(15, 23, 42, 230), outline=(56, 189, 248, 160), width=2)
-        draw_text_with_shadow_helper(draw, "⏱️ 8 SECONDS TIMER", W_canvas/2, bot_y + 30, f_sub, text_color=(56, 189, 248, 255))
+        card_x = (W_canvas - card_w) // 2
+        card_y = 585
+        _paste_rounded_card(canvas, card_img, card_x, card_y, radius=24, accent_color=accent)
+
+        badge_y = 335
+        draw.rounded_rectangle([(W_canvas/2 - 240, badge_y), (W_canvas/2 + 240, badge_y + 52)], radius=26, fill=(239, 68, 68, 225), outline=(255, 255, 255, 65), width=2)
+        draw_text_with_shadow_helper(draw, "IQ SPEED TEST", W_canvas/2, badge_y + 26, f_badge, text_color=(255, 255, 255, 255))
+
+        draw_text_with_shadow_helper(draw, top_hook, W_canvas/2, 445, f_hero, text_color=(251, 191, 36, 255))
+        draw_text_with_shadow_helper(draw, sub_hook, W_canvas/2, 518, f_sub, text_color=(229, 231, 235, 255))
+
+        bot_y = 1320
+        draw.rounded_rectangle([(W_canvas/2 - 230, bot_y), (W_canvas/2 + 230, bot_y + 58)], radius=29, fill=(15, 23, 42, 230), outline=(accent[0], accent[1], accent[2], 180), width=2)
+        draw_text_with_shadow_helper(draw, "8 SECONDS TIMER", W_canvas/2, bot_y + 29, f_sub, text_color=(accent[0], accent[1], accent[2], 255))
     
     canvas.convert("RGB").save(thumb_path, "PNG")
     print(f"  > Generated High-Contrast Thumbnail at: {thumb_path}")
@@ -1039,15 +1205,14 @@ def generate_brainteaser_video(target_date, slot=1):
     font_logo = ImageFont.truetype(str(font_bold_path), 26)
     
     card_img = Image.open(styled_path).convert("RGBA")
-    
+    date_iso = f"{target_date.strftime('%Y-%m-%d')}_slot{slot_num}"
+    theme = get_curated_theme_for_seed(date_iso)
+    card_accent = theme["accent"]
+
     fps = 10
-    total_duration = 12.0
-    total_frames = int(fps * total_duration)
-    
     W_canvas, H_canvas = 1080, 1920
-    
-    # 1. Synthesize Intro Voiceover Hook & compute word timings for Karaoke Subtitles
-    # Item 3: High-retention ego-challenge hooks delivering punchy challenge under 1.5s
+
+    # 1. Synthesize Intro Voiceover Hook FIRST so countdown waits until voiceover finishes
     RETENTION_HOOKS = [
         {
             "badge": "95% FAIL THIS TEST!",
@@ -1075,128 +1240,177 @@ def generate_brainteaser_video(target_date, slot=1):
     intro_hook = hook_data["speech"]
     temp_vo_path = videos_dir / f"temp_{bt_path.stem}_vo.mp3"
     vo_timings = []
+    vo_dur = 0.0
     if HAS_TTS:
         try:
             synthesize_text(intro_hook, voice="en-US-ChristopherNeural", rate="+30%", output_path=temp_vo_path)
             vo_dur = get_audio_duration(temp_vo_path)
             vo_timings = compute_word_timings(intro_hook, vo_dur, start_offset=0.05)
-            print("  > Synthesized Brain Teaser voiceover intro with karaoke timings.")
+            print(f"  > Synthesized Brain Teaser voiceover intro ({vo_dur:.2f}s) with karaoke timings.")
         except Exception as e:
             print(f"  > Warning: Failed synthesizing voiceover intro: {e}")
             if temp_vo_path.exists():
                 temp_vo_path.unlink()
-    
-    fourcc = cv2.VideoWriter_fourcc(*'mp4v')
-    out = cv2.VideoWriter(str(temp_video_path), fourcc, fps, (W_canvas, H_canvas))
-    
+
+    # Start countdown strictly AFTER intro voiceover finishes so viewer gets full 8.0s think time
+    countdown_start_t = round(max(1.2, vo_dur + 0.15), 1) if vo_dur > 0 else 1.5
+    countdown_end_t = round(countdown_start_t + 8.0, 1)
+    times_up_end_t = round(countdown_end_t + 1.5, 1)
+    total_duration = round(times_up_end_t + 2.5, 2)
+    total_frames = int(round(fps * total_duration))
+    print(f"  > Timeline: VO={vo_dur:.2f}s -> Countdown [{countdown_start_t:.1f}s..{countdown_end_t:.1f}s] -> Outro [{times_up_end_t:.1f}s..{total_duration:.1f}s]")
+
+    # Open crisp raw BGR24 -> H.264 pipe (eliminates mp4v blockiness before muxing)
+    ffmpeg_proc = None
+    cv_out = None
+    try:
+        ffmpeg_exe = get_ffmpeg_executable()
+        ffmpeg_proc = subprocess.Popen(
+            [
+                ffmpeg_exe, "-y",
+                "-f", "rawvideo", "-vcodec", "rawvideo",
+                "-s", f"{W_canvas}x{H_canvas}", "-pix_fmt", "bgr24",
+                "-r", str(fps), "-i", "-",
+                "-an", "-c:v", "libx264", "-preset", "fast", "-crf", "15",
+                "-pix_fmt", "yuv420p", str(temp_video_path)
+            ],
+            stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+        )
+    except Exception as pipe_err:
+        print(f"  > Warning: FFmpeg raw pipe unavailable ({pipe_err}); falling back to OpenCV VideoWriter.")
+        ffmpeg_proc = None
+        cv_out = cv2.VideoWriter(str(temp_video_path), cv2.VideoWriter_fourcc(*'mp4v'), fps, (W_canvas, H_canvas))
+
     print("  > Rendering video frames...")
-    for i in range(total_frames):
-        t = i / fps
-        frame_img = create_base_background_with_glow(W_canvas, H_canvas, t=t)
-        draw_watermark_on_image(frame_img, font_bold_path)
-        
-        if i < 95:
-            is_times_up = i >= 80
-            card_w, card_h = card_img.size
-            draw = ImageDraw.Draw(frame_img)
+    try:
+        for i in range(total_frames):
+            t = i / fps
+            frame_img = create_base_background_with_glow(W_canvas, H_canvas, t=t)
+            draw_watermark_on_image(frame_img, font_bold_path)
 
-            if card_h > 800:
-                # Modern 920x1060 Showcase Card Layout
-                card_x, card_y = (W_canvas - card_w) // 2, 310
-                badge_y, sub_y, cx, cy, ring_r, prompt_y, kara_y = 140, 205, W_canvas // 2, 1490, 55, 1590, 1400
+            if t < times_up_end_t:
+                card_w, card_h = card_img.size
+                draw = ImageDraw.Draw(frame_img)
+
+                if card_h > 880:
+                    card_x, card_y = (W_canvas - card_w) // 2, 310
+                    badge_y, sub_y, cx, cy, ring_r, prompt_y, kara_y = 140, 205, W_canvas // 2, 1490, 55, 1590, 1400
+                    frame_img.paste(card_img, (card_x, card_y), card_img)
+                elif card_w >= 800:
+                    # Crisp 820x820 Card Layout (Y: 490..1310)
+                    card_x, card_y = (W_canvas - card_w) // 2, 490
+                    badge_y, sub_y, cx, cy, ring_r, prompt_y, kara_y = 335, 405, W_canvas // 2, 1485, 62, 1595, 1365
+                    _paste_rounded_card(frame_img, card_img, card_x, card_y, radius=28, accent_color=card_accent)
+                else:
+                    # Legacy 656x656 Card Layout (Y: 565..1221)
+                    card_x, card_y = (W_canvas - card_w) // 2, 565
+                    badge_y, sub_y, cx, cy, ring_r, prompt_y, kara_y = 415, 485, W_canvas // 2, 1405, 60, 1515, 1280
+                    _paste_rounded_card(frame_img, card_img, card_x, card_y, radius=24, accent_color=card_accent)
+
+                draw_text_with_shadow_helper(draw, hook_data["badge"], W_canvas/2, badge_y, font_title, text_color=(251, 191, 36))
+                draw_text_with_shadow_helper(draw, hook_data["subtitle"], W_canvas/2, sub_y, font_subtitle, text_color=(229, 231, 235))
+                if card_h > 880:
+                    draw.line([(180, 255), (W_canvas - 180, 255)], fill=(255, 255, 255, 40), width=2)
+
+                if t < countdown_start_t:
+                    # Hold full 8s timer steady while voiceover reads the puzzle prompt
+                    create_countdown_bell_ring(draw, cx, cy, radius=ring_r, progress=1.0, text="8", font_timer=font_timer)
+                    draw_text_with_shadow_helper(draw, "8", cx, cy, font_timer, text_color=(255, 255, 255))
+                    draw_text_with_shadow_helper(draw, "Read carefully (8s timer next)...", W_canvas/2, prompt_y, font_subtitle, text_color=(103, 232, 249))
+                elif t < countdown_end_t:
+                    rem_time = max(0.01, countdown_end_t - t)
+                    remaining_secs = min(8, max(1, math.ceil(rem_time)))
+                    progress = max(0.0, min(1.0, rem_time / 8.0))
+                    create_countdown_bell_ring(draw, cx, cy, radius=ring_r, progress=progress, text=str(remaining_secs), font_timer=font_timer)
+                    draw_text_with_shadow_helper(draw, str(remaining_secs), cx, cy, font_timer, text_color=(255, 255, 255))
+                    draw_text_with_shadow_helper(draw, "Seconds left to think...", W_canvas/2, prompt_y, font_subtitle, text_color=(156, 163, 175))
+                else:
+                    # 1.5s Post-Countdown Comment & Pinned Solution Callout (zero tofu ASCII/Roboto safe)
+                    draw.rounded_rectangle(
+                        [(cx - 290, cy - 42), (cx + 290, cy + 42)],
+                        radius=24, fill=(239, 68, 68, 225), outline=(251, 191, 36), width=3
+                    )
+                    draw_text_with_shadow_helper(draw, "TIME'S UP! COMMENT A/B/C/D", cx, cy, font_subtitle, text_color=(255, 255, 255))
+                    draw_text_with_shadow_helper(draw, "Solution pinned in comments!", W_canvas/2, prompt_y, font_subtitle, text_color=(56, 189, 248))
+
+                # Feature 1: Dynamic Animated Karaoke Subtitles
+                if vo_timings and t <= vo_timings[-1]["end"] + 0.3:
+                    render_karaoke_subtitle_overlay(
+                        draw, t, vo_timings, font_subtitle=font_subtitle,
+                        center_x=int(W_canvas / 2), pos_y=kara_y
+                    )
             else:
-                # Legacy 656x656 Card Layout
-                card_x, card_y = (W_canvas - 656) // 2, (H_canvas - 656) // 2
-                badge_y, sub_y, cx, cy, ring_r, prompt_y, kara_y = 450, 530, W_canvas // 2, 1480, 65, 1610, 1350
+                # Full Current Affairs Style Outro Card
+                t_outro = t - times_up_end_t
+                alpha = min(255, int((t_outro / 0.6) * 255))
 
-            frame_img.paste(card_img, (card_x, card_y), card_img)
-            draw_text_with_shadow_helper(draw, hook_data["badge"], W_canvas/2, badge_y, font_title, text_color=(251, 191, 36))
-            draw_text_with_shadow_helper(draw, hook_data["subtitle"], W_canvas/2, sub_y, font_subtitle, text_color=(229, 231, 235))
-            if card_h > 800:
-                draw.line([(180, 255), (W_canvas - 180, 255)], fill=(255, 255, 255, 40), width=2)
-
-            if not is_times_up:
-                remaining_secs = math.ceil((80 - i) / fps)
-                progress = (80 - i) / 80.0
-                create_countdown_bell_ring(draw, cx, cy, radius=ring_r, progress=progress, text=str(remaining_secs), font_timer=font_timer)
-                draw_text_with_shadow_helper(draw, str(remaining_secs), cx, cy, font_timer, text_color=(255, 255, 255))
-                draw_text_with_shadow_helper(draw, "Seconds left to think...", W_canvas/2, prompt_y, font_subtitle, text_color=(156, 163, 175))
-            else:
-                # 1.5s Post-Countdown Comment & Pinned Solution Callout (zero tofu ASCII/Roboto safe)
-                draw.rounded_rectangle(
-                    [(cx - 290, cy - 42), (cx + 290, cy + 42)],
-                    radius=24, fill=(239, 68, 68, 225), outline=(251, 191, 36), width=3
+                card = Image.new("RGBA", (W_canvas, H_canvas), (0, 0, 0, 0))
+                draw_card = ImageDraw.Draw(card)
+                card_box = [(80, 300), (1000, 1620)]
+                draw_card.rounded_rectangle(
+                    card_box,
+                    radius=40,
+                    fill=(15, 23, 42, 165),
+                    outline=(255, 255, 255, 35),
+                    width=2
                 )
-                draw_text_with_shadow_helper(draw, "TIME'S UP! COMMENT A/B/C/D", cx, cy, font_subtitle, text_color=(255, 255, 255))
-                draw_text_with_shadow_helper(draw, "Solution pinned in comments!", W_canvas/2, prompt_y, font_subtitle, text_color=(56, 189, 248))
+                frame_img.alpha_composite(card)
 
-            # Feature 1: Dynamic Animated Karaoke Subtitles
-            if vo_timings and t <= vo_timings[-1]["end"] + 0.3:
-                render_karaoke_subtitle_overlay(
-                    draw, t, vo_timings, font_subtitle=font_subtitle,
-                    center_x=int(W_canvas / 2), pos_y=kara_y
-                )
-        else:
-            # Full Current Affairs Style Outro Card
-            t_outro = (i - 95) / fps
-            alpha = min(255, int(((i - 95) / 6.0) * 255))
-            
-            card = Image.new("RGBA", (W_canvas, H_canvas), (0, 0, 0, 0))
-            draw_card = ImageDraw.Draw(card)
-            card_box = [(80, 300), (1000, 1620)]
-            draw_card.rounded_rectangle(
-                card_box,
-                radius=40,
-                fill=(15, 23, 42, 165),
-                outline=(255, 255, 255, 35),
-                width=2
-            )
-            frame_img.alpha_composite(card)
-            
-            # Animated swinging bell icon (exact from Current Affairs)
-            bell_angle = 18 * math.sin(2 * math.pi * 3.0 * t_outro)
-            bell_icon = draw_bell_icon_image(300, 300, bell_angle)
-            frame_img.paste(bell_icon, (390, 400), bell_icon)
-            
-            text_layer = Image.new("RGBA", (W_canvas, H_canvas), (0, 0, 0, 0))
-            text_draw = ImageDraw.Draw(text_layer)
-            
-            cx = 540
-            draw_text_with_shadow_helper(
-                text_draw, "Like, Share & Subscribe", cx, 800, font_bold_title, 
-                shadow_color=(0, 0, 0, int(0.7 * alpha)), text_color=(255, 255, 255, alpha)
-            )
-            draw_text_with_shadow_helper(
-                text_draw, "(Press the Bell Icon)", cx, 890, font_regular_sub, 
-                shadow_color=(0, 0, 0, int(0.7 * alpha)), text_color=(56, 189, 248, alpha)
-            )
-            text_draw.line([(240, 960), (840, 960)], fill=(255, 255, 255, int(0.15 * alpha)), width=2)
-            
-            desc_lines = [
-                "Drop your answer in the comments below,",
-                "and subscribe for daily mind challenges!"
-            ]
-            for idx, line in enumerate(desc_lines):
+                # Animated swinging bell icon (exact from Current Affairs)
+                bell_angle = 18 * math.sin(2 * math.pi * 3.0 * t_outro)
+                bell_icon = draw_bell_icon_image(300, 300, bell_angle)
+                frame_img.paste(bell_icon, (390, 400), bell_icon)
+
+                text_layer = Image.new("RGBA", (W_canvas, H_canvas), (0, 0, 0, 0))
+                text_draw = ImageDraw.Draw(text_layer)
+
+                cx = 540
                 draw_text_with_shadow_helper(
-                    text_draw, line, cx, 1040 + (idx * 55), font_body, 
-                    shadow_color=(0, 0, 0, int(0.7 * alpha)), text_color=(229, 231, 235, alpha)
+                    text_draw, "Like, Share & Subscribe", cx, 800, font_bold_title,
+                    shadow_color=(0, 0, 0, int(0.7 * alpha)), text_color=(255, 255, 255, alpha)
                 )
-                
-            draw_text_with_shadow_helper(
-                text_draw, "P U L S E   V E C T O R", 140, 215, font_logo, 
-                shadow_color=(0, 0, 0, 50), text_color=(255, 255, 255, 80), anchor="la"
-            )
-            frame_img.alpha_composite(text_layer)
-            
-        frame_cv = cv2.cvtColor(np.array(frame_img.convert("RGB")), cv2.COLOR_RGB2BGR)
-        out.write(frame_cv)
-        
-    out.release()
-    
-    # 2. Generate Countdown SFX (woodblock ticks + chime)
+                draw_text_with_shadow_helper(
+                    text_draw, "(Press the Bell Icon)", cx, 890, font_regular_sub,
+                    shadow_color=(0, 0, 0, int(0.7 * alpha)), text_color=(56, 189, 248, alpha)
+                )
+                text_draw.line([(240, 960), (840, 960)], fill=(255, 255, 255, int(0.15 * alpha)), width=2)
+
+                desc_lines = [
+                    "Drop your answer in the comments below,",
+                    "and subscribe for daily mind challenges!"
+                ]
+                for idx, line in enumerate(desc_lines):
+                    draw_text_with_shadow_helper(
+                        text_draw, line, cx, 1040 + (idx * 55), font_body,
+                        shadow_color=(0, 0, 0, int(0.7 * alpha)), text_color=(229, 231, 235, alpha)
+                    )
+
+                draw_text_with_shadow_helper(
+                    text_draw, "P U L S E   V E C T O R", 140, 215, font_logo,
+                    shadow_color=(0, 0, 0, 50), text_color=(255, 255, 255, 80), anchor="la"
+                )
+                frame_img.alpha_composite(text_layer)
+
+            frame_cv = cv2.cvtColor(np.array(frame_img.convert("RGB")), cv2.COLOR_RGB2BGR)
+            if ffmpeg_proc is not None and ffmpeg_proc.stdin is not None:
+                ffmpeg_proc.stdin.write(frame_cv.tobytes())
+            elif cv_out is not None:
+                cv_out.write(frame_cv)
+    finally:
+        if ffmpeg_proc is not None:
+            try:
+                if ffmpeg_proc.stdin:
+                    ffmpeg_proc.stdin.close()
+                ffmpeg_proc.wait(timeout=60)
+            except Exception:
+                ffmpeg_proc.kill()
+        if cv_out is not None:
+            cv_out.release()
+
+    # 2. Generate Countdown SFX synced to countdown_start_t .. countdown_end_t
     temp_sfx_path = videos_dir / f"temp_{bt_path.stem}_sfx.wav"
     try:
-        generate_countdown_sfx(temp_sfx_path, total_duration=total_duration, stop_at=8.0)
+        generate_countdown_sfx(temp_sfx_path, total_duration=total_duration, start_at=countdown_start_t, stop_at=countdown_end_t)
     except Exception as e:
         print(f"  > Warning: Failed generating countdown SFX: {e}")
         temp_sfx_path = None

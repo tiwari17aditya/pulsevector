@@ -122,3 +122,9 @@ This document outlines the versioned progression of the automated content creati
 * **Implementation Plan**:
   * Build a React/Next.js frontend authenticated via YouTube Memberships API.
   * Export clean PDF versions of Monthly/Weekly current affairs for members.
+
+### 🕒 Next Queued Enhancement (`v2.19.0-dev` — Brain Teaser Visual Template Restoration)
+* **Goal**: Revert the Brain Teaser card visuals back to the previous rotating multi-template / multi-background system (`BACKGROUNDS` + `LAYOUTS` and `samples/Templates/template_*.png` styling) used prior to the `v2.16.0`/`v2.17.0` Showcase Card switch.
+* **Strict Preservation Requirements (Keep Intact)**:
+  * Keep all formatting, content, and engagement rules intact: circular option badges (`A..D`, zero square brackets), adaptive series typography & vertical safe-margin clamping (`<= 585px` / zero option clipping), zero `.notdef` tofu glyphs, archetype-specific visual blocks (`detective`, `grid`, etc.), dynamic `<52`-char YouTube titles, frame-0 SFX & post-countdown `"TIME'S UP!"` CTA, high-contrast thumbnails, dual-slot uniqueness, and Telegram/Discord quiz sync.
+* **Branch Policy**: Implement exclusively on a new dev branch (`v2.19.0-dev`); **do NOT merge with `main`** until reviewed and explicitly approved.

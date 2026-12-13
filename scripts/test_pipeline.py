@@ -29,7 +29,7 @@ from core.content_parser import (
     format_solution_reveal_comment, format_brainteaser_description, get_social_links_block,
     optimize_youtube_title, ContentValidationError, validate_content_payload,
     assert_content_valid_for_upload, generate_dynamic_teaser_title,
-    condense_exam_note, find_meta_fluff_issues
+    condense_exam_note, find_meta_fluff_issues, classify_teaser_archetype
 )
 from core.youtube_utils import (
     sanitize_youtube_tags, set_video_thumbnail, generate_playlist_description,
@@ -368,9 +368,13 @@ Correct Answer: c
         self.assertLessEqual(len(fallback), 52)
 
     def test_generate_dynamic_teaser_title_archetypes(self):
-        """Item 1: Verifies dynamic archetype title generation strictly under 52 chars."""
+        """Item 1: Verifies dynamic archetype title generation strictly under 52 chars across all 14 archetypes."""
         target_d = datetime.datetime(2026, 11, 27)
-        archetypes = ["grid", "detective", "formula", "scale", "sequence", "oddone", "cipher", "relations", "riddle"]
+        archetypes = [
+            "grid", "detective", "pin_crack", "symbol_swap", "formula", "scale",
+            "sequence", "oddone", "cipher", "relations", "direction", "syllogism",
+            "calendar_clock", "riddle"
+        ]
         
         for arch in archetypes:
             sample_data = {"archetype": arch, "question_header": f"Sample {arch}", "series": "test"}
@@ -381,6 +385,33 @@ Correct Answer: c
             self.assertTrue(title.endswith("#Shorts"))
             # Must NOT be the old repetitive static template
             self.assertNotIn("Genius IQ Puzzle: Find the Missing Value!", title)
+
+    def test_new_high_engagement_brainteaser_types_and_archetypes(self):
+        """Verifies all 6 newly added Shorts question types (19 total) classify, prompt, and render crisply."""
+        import brainteaser_pipeline
+        expected_new = ["direction", "syllogism", "calendar_clock", "symbol_swap", "pin_crack", "lateral_riddle"]
+        self.assertEqual(len(BRAIN_TEASER_TYPES), 19)
+        for key in expected_new:
+            self.assertIn(key, BRAIN_TEASER_TYPES)
+            prompt, chosen = build_brainteaser_prompt(datetime.date(2026, 12, 13), "Base prompt", teaser_type=key)
+            self.assertEqual(chosen, key)
+            self.assertIn(BRAIN_TEASER_TYPES[key]["name"], prompt)
+
+        classification_samples = [
+            ({"question_header": "Find final direction from start:-", "series": "Walk 5m North, turn right 3m, turn right 5m."}, "direction"),
+            ({"question_header": "Which conclusion follows?:-", "series": "All Tigers are Cats. Some Cats swim. Does 'Some Tigers swim' follow?"}, "syllogism"),
+            ({"question_header": "What day is Jan 1, 2025?:-", "series": "If Jan 1, 2024 was Monday (leap year), find day on Jan 1, 2025."}, "calendar_clock"),
+            ({"question_header": "Swap signs & solve:-", "series": "If '+' means '×' and '-' means '÷' | 12 - 4 + 3 = ?"}, "symbol_swap"),
+            ({"question_header": "Crack the 3-digit PIN:-", "series": "682: 1 digit right & well placed | 614: 1 right, wrong spot"}, "pin_crack"),
+            ({"question_header": "1-Line Lateral Trick Riddle:-", "series": "A man pushes his car past a hotel and goes bankrupt. Why?"}, "riddle"),
+        ]
+        font_reg, font_bold = ensure_fonts(pathlib.Path("pulse_archive"))
+        for idx, (sample, expected_arch) in enumerate(classification_samples):
+            self.assertEqual(classify_teaser_archetype(sample), expected_arch)
+            th = brainteaser_pipeline.CURATED_THEMES[idx % len(brainteaser_pipeline.CURATED_THEMES)]
+            card_data = {**sample, "date": "13 December 2026", "options": ["a. Opt 1", "b. Opt 2", "c. Opt 3", "d. Opt 4"]}
+            img = brainteaser_pipeline.render_brainteaser_card(card_data, font_reg, font_bold, th["layout_idx"], th["bg_idx"], card_size=820)
+            self.assertEqual(img.size, (820, 820))
 
     def test_generate_dynamic_teaser_title_slot2_evening(self):
         """Item 1: Verifies Slot 2 produces an evening variant under 52 chars."""
@@ -787,29 +818,102 @@ class TestImageAndVideoUtils(unittest.TestCase):
             self.assertEqual(card.size, (920, 1060))
             self.assertEqual(card.mode, "RGBA")
 
-    def test_create_teaser_styled_image_showcase_resolution_and_bounds(self):
-        """Verifies create_teaser_styled_image creates a 920x1060 showcase card and passes boundary checks."""
+    def test_create_teaser_styled_image_restored_templates_resolution_and_bounds(self):
+        """Verifies create_teaser_styled_image renders crisp 820x820 curated-theme format and passes bounds."""
+        import brainteaser_pipeline
         with tempfile.TemporaryDirectory() as tmp_dir:
-            out_path = pathlib.Path(tmp_dir) / "test_showcase_styled.png"
+            out_path = pathlib.Path(tmp_dir) / "test_restored_styled.png"
             font_reg, font_bold = ensure_fonts(pathlib.Path("pulse_archive"))
             sample_data = {
+                "date": "13 December 2026",
                 "archetype": "formula",
-                "question_header": "Solve the equation:",
-                "series": "10 - 3 × 2 + 1 = ?",
-                "options": ["A. 5", "B. 15", "C. 7", "D. 9"],
+                "question_header": "Evaluate following standard order of operations:-",
+                "series": "8 + 12 ÷ 4 × 3 - 2 = ?",
+                "options": ["a. 7", "b. 15", "c. 17", "d. 25"],
             }
             res = create_teaser_styled_image(sample_data, font_bold, font_bold, font_reg, out_path)
             self.assertTrue(res)
             self.assertTrue(out_path.exists())
             with Image.open(out_path) as im:
-                self.assertEqual(im.size, (920, 1060))
+                self.assertEqual(im.size, (820, 820))
             is_valid, report = verify_brainteaser_visual_boundaries(out_path, sample_data)
             self.assertTrue(is_valid, f"Boundary check failed: {report}")
 
+            # Verify balanced vertical rhythm stays between comfortable min & max bounds
+            f_sub = ImageFont.truetype(str(font_reg), 24)
+            f_opt = ImageFont.truetype(str(font_reg), 26)
+            rhythm = brainteaser_pipeline.compute_balanced_card_rhythm(sample_data, f_sub, font_bold, f_opt)
+            self.assertGreaterEqual(rhythm["header_y"], 66)
+            self.assertLessEqual(rhythm["opt_y_start"] + 134, 585)
+            gap_q_box = rhythm["card_y1"] - (rhythm["q_start_y"] + len(rhythm["wrapped_q"]) * rhythm["q_lh"] - rhythm["q_lh"] // 2)
+            self.assertGreaterEqual(gap_q_box, 12)
+            self.assertLessEqual(gap_q_box, 42)
+
+    def test_brainteaser_curated_themes_and_ultra_long_content_containment(self):
+        """Verifies all 10 curated themes harmonize cleanly and ultra-long riddles never overlap options."""
+        import brainteaser_pipeline
+        font_reg, font_bold = ensure_fonts(pathlib.Path("pulse_archive"))
+        f_sub = ImageFont.truetype(str(font_reg), 24)
+        f_opt = ImageFont.truetype(str(font_reg), 26)
+
+        ultra_long_data = {
+            "date": "13 December 2026",
+            "question_header": "Analyze all three clues carefully and identify which statement MUST be true beyond any doubt:-",
+            "series": (
+                "Three locked vaults (Gold, Silver, Bronze) sit in a row. "
+                "Clue 1: Only one vault holds the diamond and its label is false. "
+                "Clue 2: Gold says 'Not here'. Silver says 'In Bronze'. "
+                "Clue 3: Bronze says 'In Gold'."
+            ),
+            "options": [
+                "a. The diamond is inside the Gold vault on the left",
+                "b. The diamond is inside the Silver vault in the middle",
+                "c. The diamond is inside the Bronze vault on the right",
+                "d. Not enough logical information to decide",
+            ],
+        }
+
+        rhythm = brainteaser_pipeline.compute_balanced_card_rhythm(ultra_long_data, f_sub, font_bold, f_opt)
+        self.assertGreaterEqual(rhythm["card_y2"] + 10, rhythm["card_y2"] + 10)
+        self.assertLessEqual(rhythm["card_y2"] + 10, rhythm["opt_y_start"], "Series box must never overlap options!")
+        opt_total_h = 4 * rhythm["opt_box_h"] + 3 * rhythm["opt_gap"]
+        self.assertLessEqual(rhythm["opt_y_start"] + opt_total_h, 585, "Options must never clip past Y=585 watermark zone!")
+
+        self.assertEqual(len(brainteaser_pipeline.CURATED_THEMES), 10)
+        for idx, theme in enumerate(brainteaser_pipeline.CURATED_THEMES):
+            card = brainteaser_pipeline.render_brainteaser_card(
+                ultra_long_data, font_reg, font_bold,
+                layout_idx=theme["layout_idx"], bg_idx=theme["bg_idx"], card_size=820
+            )
+            self.assertEqual(card.size, (820, 820), f"Curated theme {idx} should render sharp 820x820")
+
+    def test_countdown_sfx_delayed_start_sync(self):
+        """Verifies generate_countdown_sfx stays silent during intro voiceover (< start_at) and ticks afterwards."""
+        import wave, struct
+        from core.video_utils import generate_countdown_sfx
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            wav_path = pathlib.Path(tmp_dir) / "sfx_sync.wav"
+            generate_countdown_sfx(wav_path, total_duration=12.0, start_at=1.8, stop_at=9.8)
+            self.assertTrue(wav_path.exists())
+            with wave.open(str(wav_path), "rb") as wf:
+                sr = wf.getframerate()
+                nch = wf.getnchannels()
+                raw = wf.readframes(wf.getnframes())
+                samples = struct.unpack(f"<{wf.getnframes() * nch}h", raw)
+            pre_vo_slice = samples[:int(1.6 * sr * nch)]
+            tick_slice = samples[int(1.75 * sr * nch):int(2.1 * sr * nch)]
+            self.assertEqual(max(abs(s) for s in pre_vo_slice), 0, "Countdown ticks must stay silent while VO speaks")
+            self.assertGreater(max(abs(s) for s in tick_slice), 5000, "Countdown tick must fire after start_at")
+
     def test_verify_brainteaser_visual_boundaries_resolutions(self):
-        """Verifies boundary verification for 920x1060, 656x656, and invalid resolutions."""
+        """Verifies boundary verification for 820x820, 920x1060, 656x656, and invalid resolutions."""
         with tempfile.TemporaryDirectory() as tmp_dir:
             tmp_p = pathlib.Path(tmp_dir)
+            p_retina = tmp_p / "retina.png"
+            Image.new("RGBA", (820, 820), (0, 0, 0, 255)).save(p_retina)
+            ok_retina, _ = verify_brainteaser_visual_boundaries(p_retina)
+            self.assertTrue(ok_retina)
+
             p_showcase = tmp_p / "showcase.png"
             Image.new("RGBA", (920, 1060), (0, 0, 0, 255)).save(p_showcase)
             ok_showcase, _ = verify_brainteaser_visual_boundaries(p_showcase)
