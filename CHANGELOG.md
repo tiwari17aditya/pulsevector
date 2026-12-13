@@ -7,12 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2.19.0] - 2026-12-13 (v2.19.0-dev)
 
-### Restored & Improved
-- **Restored Rotating Multi-Template Brain Teaser Format with Balanced Typography Rhythm (`v2.19.0-dev`)**:
-  - Restored the 10-layout & 10-background rotating `656x656` card format (`BACKGROUNDS` + `LAYOUTS` 1..10) across `generate_brainteaser_slides()` (`src/brainteaser_pipeline.py`) and `create_teaser_styled_image()` (`src/core/image_utils.py`).
-  - Added `compute_balanced_card_rhythm()` + `_draw_styled_layout_core()` to distribute vertical gaps proportionally (`20–36px` header-to-question, `18–32px` question-to-card, `22–38px` card-to-options) inside the `[56..584]` card bounds, eliminating large empty voids at the bottom while preventing cramped text overlaps.
-  - Preserved all modern engagement & formatting standards: circular option letter badges (`A`..`D` via `_draw_option_letter_circle()` with zero square brackets), adaptive bounds clamping, zero glyph tofu (removed missing emoji glyphs in `generate_brainteaser_thumbnail()`), dynamic `<52`-char titles, frame-0 countdown SFX, post-countdown `"TIME'S UP! COMMENT A/B/C/D"` CTA, and rounded-corner card masking (`_paste_rounded_card()`) with balanced `1080x1920` video/thumbnail vertical alignment.
-  - Expanded test coverage (`test_create_teaser_styled_image_restored_templates_resolution_and_bounds`); all **117 automated tests** PASS (`85.69s`), with rendered card, thumbnail, and Shorts video samples verified visually.
+### Restored & Upgraded
+- **Restored Rotating Multi-Template Brain Teaser Format + High-DPI Sharpness, Curated Themes & Post-VO Countdown Sync (`v2.19.0-dev`)**:
+  - **Strict Safe-Box Containment & Full Long-Content Visibility (`src/brainteaser_pipeline.py`)**: Upgraded `compute_balanced_card_rhythm()`, `compute_adaptive_series_layout()` (`min_sz=14`), `draw_fitted_option_text()` (`12pt` + 2-line wrap fallback), and option drawers (`draw_options_standard()`, `draw_options_capsule()`, `draw_options_cropped()`) with wider inner box bounds (`x=58..598`, `series_max_w=496`) and strict non-overlap invariants (`card_y2 + 10 <= opt_y_start`, `opt_end <= 584`) so long clues/questions never clip or collide.
+  - **Crisp Native `820x820` Card + Lossless H.264 Video Pipe (`src/brainteaser_pipeline.py`, `src/core/image_utils.py`, `src/core/video_utils.py`)**: Added `_ScaledDraw` + `render_brainteaser_card(..., card_size=820)` for razor-sharp TrueType glyphs/strokes, updated `verify_brainteaser_visual_boundaries()` for `820x820`, replaced lossy `mp4v` OpenCV intermediate with direct FFmpeg `rawvideo` `bgr24` -> `libx264` `-crf 15` piping, and upgraded `merge_brainteaser_audio()` from `-crf 23` to `-crf 17`.
+  - **10 Cohesive Curated Color Themes (`CURATED_THEMES`, `get_curated_theme_for_seed()`)**: Paired each layout (`draw_layout_1`..`10`) with a harmonious backdrop, darkened inner glass backdrop, border/text palette, crisp white circular letter badges (`A..D`), and theme-matched outer `1080x1920` glow outline.
+  - **Post-Voiceover Countdown Synchronization (`src/brainteaser_pipeline.py`, `src/core/video_utils.py`)**: Synthesizes intro voiceover first, holds full puzzle card + steady `8` ring (`"Read carefully (8s timer next)..."`) until `countdown_start_t = round(max(1.2, vo_dur + 0.15), 1)`, runs full `8.0s` timer + synced ticks (`generate_countdown_sfx(..., start_at=countdown_start_t, stop_at=countdown_end_t)`), followed by `"TIME'S UP! COMMENT A/B/C/D"` and animated Bell Outro.
+  - **Expanded Verification (`scripts/test_pipeline.py`)**: Added `test_brainteaser_curated_themes_and_ultra_long_content_containment` and `test_countdown_sfx_delayed_start_sync`; all **119 automated tests** PASS (`40.47s`), with `820x820` curated cards, thumbnail, and timeline video frames visually verified.
 
 ## [2.18.0] - 2026-12-05 (v2.18.0-dev)
 

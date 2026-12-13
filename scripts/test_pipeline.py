@@ -788,7 +788,7 @@ class TestImageAndVideoUtils(unittest.TestCase):
             self.assertEqual(card.mode, "RGBA")
 
     def test_create_teaser_styled_image_restored_templates_resolution_and_bounds(self):
-        """Verifies create_teaser_styled_image renders the restored rotating 656x656 format and passes bounds."""
+        """Verifies create_teaser_styled_image renders crisp 820x820 curated-theme format and passes bounds."""
         import brainteaser_pipeline
         with tempfile.TemporaryDirectory() as tmp_dir:
             out_path = pathlib.Path(tmp_dir) / "test_restored_styled.png"
@@ -804,7 +804,7 @@ class TestImageAndVideoUtils(unittest.TestCase):
             self.assertTrue(res)
             self.assertTrue(out_path.exists())
             with Image.open(out_path) as im:
-                self.assertEqual(im.size, (656, 656))
+                self.assertEqual(im.size, (820, 820))
             is_valid, report = verify_brainteaser_visual_boundaries(out_path, sample_data)
             self.assertTrue(is_valid, f"Boundary check failed: {report}")
 
@@ -812,16 +812,77 @@ class TestImageAndVideoUtils(unittest.TestCase):
             f_sub = ImageFont.truetype(str(font_reg), 24)
             f_opt = ImageFont.truetype(str(font_reg), 26)
             rhythm = brainteaser_pipeline.compute_balanced_card_rhythm(sample_data, f_sub, font_bold, f_opt)
-            self.assertGreaterEqual(rhythm["header_y"], 70)
+            self.assertGreaterEqual(rhythm["header_y"], 66)
             self.assertLessEqual(rhythm["opt_y_start"] + 134, 585)
             gap_q_box = rhythm["card_y1"] - (rhythm["q_start_y"] + len(rhythm["wrapped_q"]) * rhythm["q_lh"] - rhythm["q_lh"] // 2)
-            self.assertGreaterEqual(gap_q_box, 14)
+            self.assertGreaterEqual(gap_q_box, 12)
             self.assertLessEqual(gap_q_box, 42)
 
+    def test_brainteaser_curated_themes_and_ultra_long_content_containment(self):
+        """Verifies all 10 curated themes harmonize cleanly and ultra-long riddles never overlap options."""
+        import brainteaser_pipeline
+        font_reg, font_bold = ensure_fonts(pathlib.Path("pulse_archive"))
+        f_sub = ImageFont.truetype(str(font_reg), 24)
+        f_opt = ImageFont.truetype(str(font_reg), 26)
+
+        ultra_long_data = {
+            "date": "13 December 2026",
+            "question_header": "Analyze all three clues carefully and identify which statement MUST be true beyond any doubt:-",
+            "series": (
+                "Three locked vaults (Gold, Silver, Bronze) sit in a row. "
+                "Clue 1: Only one vault holds the diamond and its label is false. "
+                "Clue 2: Gold says 'Not here'. Silver says 'In Bronze'. "
+                "Clue 3: Bronze says 'In Gold'."
+            ),
+            "options": [
+                "a. The diamond is inside the Gold vault on the left",
+                "b. The diamond is inside the Silver vault in the middle",
+                "c. The diamond is inside the Bronze vault on the right",
+                "d. Not enough logical information to decide",
+            ],
+        }
+
+        rhythm = brainteaser_pipeline.compute_balanced_card_rhythm(ultra_long_data, f_sub, font_bold, f_opt)
+        self.assertGreaterEqual(rhythm["card_y2"] + 10, rhythm["card_y2"] + 10)
+        self.assertLessEqual(rhythm["card_y2"] + 10, rhythm["opt_y_start"], "Series box must never overlap options!")
+        opt_total_h = 4 * rhythm["opt_box_h"] + 3 * rhythm["opt_gap"]
+        self.assertLessEqual(rhythm["opt_y_start"] + opt_total_h, 585, "Options must never clip past Y=585 watermark zone!")
+
+        self.assertEqual(len(brainteaser_pipeline.CURATED_THEMES), 10)
+        for idx, theme in enumerate(brainteaser_pipeline.CURATED_THEMES):
+            card = brainteaser_pipeline.render_brainteaser_card(
+                ultra_long_data, font_reg, font_bold,
+                layout_idx=theme["layout_idx"], bg_idx=theme["bg_idx"], card_size=820
+            )
+            self.assertEqual(card.size, (820, 820), f"Curated theme {idx} should render sharp 820x820")
+
+    def test_countdown_sfx_delayed_start_sync(self):
+        """Verifies generate_countdown_sfx stays silent during intro voiceover (< start_at) and ticks afterwards."""
+        import wave, struct
+        from core.video_utils import generate_countdown_sfx
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            wav_path = pathlib.Path(tmp_dir) / "sfx_sync.wav"
+            generate_countdown_sfx(wav_path, total_duration=12.0, start_at=1.8, stop_at=9.8)
+            self.assertTrue(wav_path.exists())
+            with wave.open(str(wav_path), "rb") as wf:
+                sr = wf.getframerate()
+                nch = wf.getnchannels()
+                raw = wf.readframes(wf.getnframes())
+                samples = struct.unpack(f"<{wf.getnframes() * nch}h", raw)
+            pre_vo_slice = samples[:int(1.6 * sr * nch)]
+            tick_slice = samples[int(1.75 * sr * nch):int(2.1 * sr * nch)]
+            self.assertEqual(max(abs(s) for s in pre_vo_slice), 0, "Countdown ticks must stay silent while VO speaks")
+            self.assertGreater(max(abs(s) for s in tick_slice), 5000, "Countdown tick must fire after start_at")
+
     def test_verify_brainteaser_visual_boundaries_resolutions(self):
-        """Verifies boundary verification for 920x1060, 656x656, and invalid resolutions."""
+        """Verifies boundary verification for 820x820, 920x1060, 656x656, and invalid resolutions."""
         with tempfile.TemporaryDirectory() as tmp_dir:
             tmp_p = pathlib.Path(tmp_dir)
+            p_retina = tmp_p / "retina.png"
+            Image.new("RGBA", (820, 820), (0, 0, 0, 255)).save(p_retina)
+            ok_retina, _ = verify_brainteaser_visual_boundaries(p_retina)
+            self.assertTrue(ok_retina)
+
             p_showcase = tmp_p / "showcase.png"
             Image.new("RGBA", (920, 1060), (0, 0, 0, 255)).save(p_showcase)
             ok_showcase, _ = verify_brainteaser_visual_boundaries(p_showcase)

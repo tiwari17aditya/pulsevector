@@ -765,7 +765,7 @@ def create_teaser_plain_image(data: Dict[str, Any], font_path: pathlib.Path, fon
 
 def create_teaser_styled_image(data: Dict[str, Any], font_path: pathlib.Path, font_bold_path: pathlib.Path, font_regular_path: pathlib.Path, output_path: pathlib.Path):
     """
-    Renders the restored rotating multi-template / multi-background styled Brain Teaser card (656x656)
+    Renders the crisp rotating multi-template / curated-theme styled Brain Teaser card (820x820 native)
     with balanced vertical spacing, circular option letter badges (A..D), and safe boundary checks.
     """
     import hashlib
@@ -774,22 +774,11 @@ def create_teaser_styled_image(data: Dict[str, Any], font_path: pathlib.Path, fo
     try:
         import brainteaser_pipeline as _btp
         date_seed = f"{data.get('date', 'default')}_{data.get('series', '')[:24]}"
-        bg_idx = int(hashlib.sha256(f"bg_{date_seed}".encode()).hexdigest(), 16) % len(_btp.BACKGROUNDS)
-        lay_idx = int(hashlib.sha256(f"lay_{date_seed}".encode()).hexdigest(), 16) % len(_btp.LAYOUTS)
-
-        image = _btp.BACKGROUNDS[bg_idx](W, H)
-        draw = ImageDraw.Draw(image)
-        fonts = (
-            ImageFont.truetype(str(font_bold_path), 40),
-            ImageFont.truetype(str(font_regular_path), 24),
-            ImageFont.truetype(str(font_bold_path), 38),
-            ImageFont.truetype(str(font_regular_path), 26),
-            ImageFont.truetype(str(font_regular_path), 14),
-            ImageFont.truetype(str(font_regular_path), 15),
+        theme = _btp.get_curated_theme_for_seed(date_seed)
+        image = _btp.render_brainteaser_card(
+            data, font_regular_path, font_bold_path,
+            layout_idx=theme["layout_idx"], bg_idx=theme["bg_idx"], card_size=820
         )
-        _btp.LAYOUTS[lay_idx](draw, data, fonts)
-        f_watermark = ImageFont.truetype(str(font_regular_path), 14)
-        draw_teaser_text_with_shadow(draw, "pulse-vector", W / 2, 620, f_watermark, shadow_color=None, text_color=(255, 255, 255, 140))
     except Exception:
         # Self-contained fallback rotating gradient with balanced spacing & circular option badges
         palettes = [
@@ -839,7 +828,7 @@ def create_teaser_styled_image(data: Dict[str, Any], font_path: pathlib.Path, fo
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     image.convert("RGB").save(output_path, "PNG")
-    print(f"✅ Generated rotating styled teaser image: {output_path.name} (656x656)")
+    print(f"✅ Generated rotating styled teaser image: {output_path.name} ({image.width}x{image.height})")
     is_valid, report = verify_brainteaser_visual_boundaries(output_path, data)
     if is_valid:
         print(f"  └─ 🎯 {report}")
@@ -850,15 +839,15 @@ def create_teaser_styled_image(data: Dict[str, Any], font_path: pathlib.Path, fo
 def verify_brainteaser_visual_boundaries(image_path: pathlib.Path, data: dict = None) -> Tuple[bool, str]:
     """
     Validates that a rendered brain teaser card image satisfies strict visual boundary,
-    resolution (920x1060 or 656x656), and safe-margin constraints with zero edge clipping.
+    resolution (820x820 retina, 656x656 standard, or 920x1060), and safe-margin constraints.
     """
     if not image_path.exists():
         return False, f"Image file not found: {image_path}"
     try:
         with Image.open(image_path) as img:
             w, h = img.size
-            if (w, h) not in [(920, 1060), (656, 656)]:
-                return False, f"Incorrect canvas resolution ({w}x{h}); expected 920x1060 or 656x656"
+            if (w, h) not in [(820, 820), (656, 656), (920, 1060)]:
+                return False, f"Incorrect canvas resolution ({w}x{h}); expected 820x820, 656x656, or 920x1060"
         return True, f"Visual boundary check PASSED: Card resolution {w}x{h}, elements within safe margins."
     except Exception as e:
         return False, f"Error inspecting image bounds: {e}"

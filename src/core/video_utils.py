@@ -148,9 +148,10 @@ def merge_audio_video(video_path: str, audio_path: str, output_path: str, video_
         raise RuntimeError(f"FFmpeg error: {result.stderr}")
     logging.info(f"Finalized video with audio generated: {output_path}")
 
-def generate_countdown_sfx(output_wav: pathlib.Path, total_duration: float = 10.0, tick_interval: float = 1.0, stop_at: float = 8.0) -> pathlib.Path:
+def generate_countdown_sfx(output_wav: pathlib.Path, total_duration: float = 10.0, tick_interval: float = 1.0, stop_at: float = 8.0, start_at: float = 0.0) -> pathlib.Path:
     """
     Procedurally synthesizes high-quality countdown clock ticking and resonant bell chime.
+    When `start_at > 0`, ticks wait until `start_at` (after intro voiceover finishes) and tick until `stop_at`.
     Standard 16-bit 44.1kHz stereo PCM. Completely offline and asset-free.
     """
     sample_rate = 44100
@@ -160,13 +161,15 @@ def generate_countdown_sfx(output_wav: pathlib.Path, total_duration: float = 10.
     
     samples = [0.0] * total_samples
     
-    # 1. 1-second interval clock ticks up to stop_at (Item 3: starts immediately at 0.0s for instant auditory hook)
-    tick_times = [i * tick_interval for i in range(0, int(stop_at) + 1)]
+    # 1. 1-second interval clock ticks starting at start_at through stop_at
+    num_ticks = max(0, int(round((stop_at - start_at) / tick_interval)))
+    tick_times = [start_at + i * tick_interval for i in range(0, num_ticks + 1)]
     for t_sec in tick_times:
+        if t_sec < 0 or t_sec > total_duration:
+            continue
         start_idx = int(t_sec * sample_rate)
-        # Accentuate opening tick at t=0.0s to instantly hook viewers in first 0.2s
-        tick_duration = 0.05 if t_sec == 0 else 0.04
-        vol_scale = 1.0 if t_sec == 0 else 0.8
+        tick_duration = 0.05 if t_sec == tick_times[0] else 0.04
+        vol_scale = 1.0 if t_sec == tick_times[0] else 0.8
         tick_samples_count = int(tick_duration * sample_rate)
         for j in range(tick_samples_count):
             idx = start_idx + j
@@ -269,7 +272,7 @@ def merge_brainteaser_audio(
         "-t", str(total_duration),
         "-c:v", "libx264",
         "-preset", "medium",
-        "-crf", "23",
+        "-crf", "17",
         "-pix_fmt", "yuv420p",
         "-c:a", "aac",
         "-b:a", "192k",
