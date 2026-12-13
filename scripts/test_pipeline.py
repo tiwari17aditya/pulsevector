@@ -455,6 +455,13 @@ class TestTTSUtils(unittest.TestCase):
         self.assertIn("500 crore", spoken)
         self.assertNotIn("[Source: Reuters]", spoken)
 
+        # Daily per-point date stripping removes redundant '(Dec 13)' / 'effective Dec 4'
+        daily_raw = "RBI keeps Repo Rate at 6.50% (Dec 13); FY27 GDP pegged at 7.2% (13 December 2026)."
+        daily_clean = condense_exam_note(daily_raw, strip_trailing_date=True)
+        self.assertIn("RBI keeps Repo Rate at 6.50%", daily_clean)
+        self.assertIn("FY27 GDP pegged at 7.2%", daily_clean)
+        self.assertNotIn("Dec 13", daily_clean)
+
     def test_find_meta_fluff_issues_rejects_generic_roundups(self):
         """Verifies anti-fluff detector catches generic roundup summaries while accepting factual notes."""
         fluff_payload = ContentPayload(

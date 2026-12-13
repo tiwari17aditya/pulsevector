@@ -16,7 +16,8 @@ from .config import ARCHIVE_DIR, BT_DATE_FMT
 from .stage_interfaces import ContentPayload, SlidePayload, AudioPayload, VideoPayload, PublishResult
 from .content_parser import (
     parse_news_content, parse_teaser_content, find_meta_fluff_issues,
-    ContentValidationError, validate_content_payload, assert_content_valid_for_upload
+    ContentValidationError, validate_content_payload, assert_content_valid_for_upload,
+    condense_exam_note
 )
 from .genai_utils import (
     configure_genai, get_news_search_results, read_prompts, read_prompt_section,
@@ -122,10 +123,11 @@ class PipelineEngine:
             ca_prompt_specific = (
                 f"Today is {date_str}. CRITICAL INSTRUCTION: Generate EXACTLY 15 numbered points of Daily Current Affairs. "
                 f"ACT LIKE A TOP EXAM STUDENT WRITING ULTRA-CRISP FLASH NOTES (10-16 words max, <= 100 chars per point before [Source: ...]). "
-                f"FORMAT: `[Topic/Entity]: [Concrete Action, Bill, Number, %, Rank, or Location] ([Short Date]) [Source: Publisher]`. "
+                f"FORMAT: `[Topic/Entity]: [Concrete Action, Bill, Number, %, Rank, or Location] [Source: Publisher]`. "
+                f"DO NOT append dates like '(Dec 13)' or '(Dec 4)' inside individual Daily points (the slide header already shows the date). "
                 f"STRICTLY FORBIDDEN: Empty roundup fluff like 'releases school assembly news', 'spotlights trade agreements', or 'outlines updates'. "
                 f"Use Google Search grounding + provided RSS items to verify real, specific events and numbers for {date_str}. "
-                f"Use compact shorthand (`Dec 4`, `RBI`, `SC`, `Govt`, `%`, `Cr`, `Bn`).\n{ca_prompt}"
+                f"Use compact shorthand (`RBI`, `SC`, `Govt`, `%`, `Cr`, `Bn`).\n{ca_prompt}"
             )
             ca_content = generate_content(client, 'gemini-2.5-flash', ca_prompt_specific, news_context)
             payload = parse_news_content(ca_content, "daily", target_date, paths["text_file"])
@@ -139,7 +141,8 @@ class PipelineEngine:
                 retry_prompt = (
                     f"CRITICAL OVERRIDE: Previous output failed quality check ({fluff_reason or f'only {len(payload.points)} points'}). "
                     f"Use Google Search to retrieve 15 REAL, VERIFIED, SPECIFIC news events for {date_str} across India Policy/Bills/SC, RBI/Economy, ISRO/Tech/Defence, Foreign Diplomacy, and Sports/Environment. "
-                    f"Write 10-16 word student exam flash-notes containing HARD FACTS (numbers, %, bill names, institutions, appointees, dates like 'Dec 4'). "
+                    f"Write 10-16 word student exam flash-notes containing HARD FACTS (numbers, %, bill names, institutions, appointees). "
+                    f"Do NOT include per-point dates like '(Dec 13)' in Daily bullets. "
                     f"ZERO generic roundup commentary. Every point MUST end with [Source: Publisher Name].\n{ca_prompt}"
                 )
                 ca_content = generate_content(client, 'gemini-2.5-flash', retry_prompt, context_data="", allow_grounding=True)
@@ -244,8 +247,12 @@ class PipelineEngine:
             layout_style = get_daily_layout_style(target_date.date() if hasattr(target_date, "date") else target_date)
             print(f"🎨 [Daily Layout Mode] Dynamic approach selected: '{layout_style.upper()}' (locked to top headline background)")
 
+        strip_daily_dates = (content_type == "daily" and not is_widescreen)
         # Dynamically paginate points so every slide satisfies readability floor (>=30pt/28pt) & zero overlap
-        pages = paginate_points_for_slides(points, layout_style, is_widescreen, font_regular, font_bold, max_per_page=5)
+        pages = paginate_points_for_slides(
+            points, layout_style, is_widescreen, font_regular, font_bold,
+            max_per_page=5, strip_point_dates=strip_daily_dates
+        )
         total_pages = len(pages)
 
         # Remove stale page files so slide count changes cleanly without orphan trailing slides
@@ -264,7 +271,10 @@ class PipelineEngine:
                 aspect_ratio=ar,
                 layout_style=layout_style
             )
-            ok_bounds, bound_msg, _ = verify_slide_visual_boundaries(page_points, layout_style, is_widescreen, font_regular, font_bold)
+            ok_bounds, bound_msg, _ = verify_slide_visual_boundaries(
+                page_points, layout_style, is_widescreen, font_regular, font_bold,
+                strip_point_dates=strip_daily_dates
+            )
             if not ok_bounds:
                 logging.warning(f"  └─ ⚠️ Slide {page_num} boundary notice: {bound_msg}")
             generated_slides.append(out_path)
@@ -368,20 +378,27 @@ class PipelineEngine:
             get_daily_layout_style(target_date.date() if hasattr(target_date, "date") else target_date)
             if content_type == "daily" else "auto"
         )
+        strip_daily_dates = (content_type == "daily" and not is_widescreen)
+        voice_points = (
+            [(p[0], condense_exam_note(str(p[1]), strip_trailing_date=True), *p[2:]) for p in payload.points]
+            if (strip_daily_dates and payload.points)
+            else payload.points
+        )
         page_chunks = paginate_points_for_slides(
-            payload.points, active_layout, is_widescreen, font_regular, font_bold, max_per_page=5
-        ) if payload.points else None
+            voice_points, active_layout, is_widescreen, font_regular, font_bold,
+            max_per_page=5, strip_point_dates=strip_daily_dates
+        ) if voice_points else None
 
         per_slide_durations = None
         voiceover_path = None
         
-        if enable_tts and HAS_TTS and payload.points:
+        if enable_tts and HAS_TTS and voice_points:
             try:
                 rate = "+35%" if content_type == "daily" else "+10%"
                 date_fmt_str = target_date.strftime("%B %d, %Y") if content_type != "monthly" else target_date.strftime("%B %Y")
                 cat_voice_title = "DAILY CURRENT AFFAIRS" if content_type == "daily" else f"{content_type.upper()} MASTERCLASS"
                 voice_data = generate_voiceover(
-                    payload.points, date_fmt_str, video_path.parent,
+                    voice_points, date_fmt_str, video_path.parent,
                     category_title=cat_voice_title, rate=rate, page_chunks=page_chunks
                 )
                 if voice_data:

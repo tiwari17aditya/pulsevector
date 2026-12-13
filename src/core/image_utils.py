@@ -279,6 +279,7 @@ def _compute_slide_layout(
     is_widescreen: bool,
     font_regular_path: pathlib.Path,
     font_bold_path: pathlib.Path,
+    strip_point_dates: bool = False,
 ) -> Dict[str, Any]:
     """
     Fits page_points into the bounded slide content area using only readable font sizes
@@ -295,7 +296,7 @@ def _compute_slide_layout(
         if source_match:
             source_name = source_match.group(1).strip()
             raw_text = raw_text.replace(source_match.group(0), "").strip()
-        clean_pt = condense_exam_note(raw_text)
+        clean_pt = condense_exam_note(raw_text, strip_trailing_date=strip_point_dates)
         cat_name = classify_news_category(clean_pt)
         cat_palette = CATEGORY_PALETTES.get(cat_name, CATEGORY_PALETTES["GLOBAL"])
         prepared.append((num, clean_pt, source_name, cat_name, cat_palette))
@@ -364,6 +365,7 @@ def paginate_points_for_slides(
     font_regular_path: pathlib.Path,
     font_bold_path: pathlib.Path,
     max_per_page: int = 5,
+    strip_point_dates: bool = False,
 ) -> List[List[Tuple]]:
     """
     Dynamically splits points across slides so every slide stays within bounded margins
@@ -378,7 +380,10 @@ def paginate_points_for_slides(
         chosen = points[idx : idx + 1]
         for k in range(min(max_per_page, n - idx), 0, -1):
             candidate = points[idx : idx + k]
-            layout = _compute_slide_layout(candidate, active_style, is_widescreen, font_regular_path, font_bold_path)
+            layout = _compute_slide_layout(
+                candidate, active_style, is_widescreen, font_regular_path, font_bold_path,
+                strip_point_dates=strip_point_dates
+            )
             if layout["fits"] or k == 1:
                 chosen = candidate
                 break
@@ -393,11 +398,15 @@ def verify_slide_visual_boundaries(
     is_widescreen: bool,
     font_regular_path: pathlib.Path,
     font_bold_path: pathlib.Path,
+    strip_point_dates: bool = False,
 ) -> Tuple[bool, str, Dict[str, Any]]:
     """
     Verifies horizontal bounds, vertical footer clearance, non-overlap, and naked-eye font floor.
     """
-    layout = _compute_slide_layout(page_points, active_style, is_widescreen, font_regular_path, font_bold_path)
+    layout = _compute_slide_layout(
+        page_points, active_style, is_widescreen, font_regular_path, font_bold_path,
+        strip_point_dates=strip_point_dates
+    )
     spec = layout["spec"]
     font_sz = layout["font_sz"]
     font_reg = layout["font_reg"]
@@ -483,7 +492,11 @@ def create_slide_image_file(
             pass
         active_style = get_daily_layout_style(parsed_d)
 
-    layout = _compute_slide_layout(page_points, active_style, is_widescreen, font_regular_path, font_bold_path)
+    strip_point_dates = ("DAILY" in clean_cat.upper() and not is_widescreen)
+    layout = _compute_slide_layout(
+        page_points, active_style, is_widescreen, font_regular_path, font_bold_path,
+        strip_point_dates=strip_point_dates
+    )
     spec = layout["spec"]
     wrapped_items = layout["wrapped_items"]
     font_body = layout["font_reg"]

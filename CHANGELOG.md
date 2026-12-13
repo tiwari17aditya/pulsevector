@@ -12,7 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Generated 3 studio-grade broadcast backdrop templates via the connected **Google Stitch MCP** (`projects/16556506869720666151`) and cached them offline in `assets/stitch_templates/` (`daily_shorts_cover.png` `1080x1920`, `masterclass_widescreen_cover.png` `1920x1080`, and `brainteaser_shorts_cover.png` `1080x1920`) for zero runtime API/quota cost.
   - Implemented `load_stitch_studio_template()` (`src/core/image_utils.py`) with aspect scaling & readability darkening scrim, wired into `generate_thumbnail_slide_image()` (`src/core/video_utils.py`) for Daily/Weekly/Monthly Current Affairs covers and `generate_brainteaser_thumbnail()` (`src/brainteaser_pipeline.py`) for Brain Teaser thumbnails.
   - Eliminated Unicode emoji `.notdef` tofu boxes on Current Affairs thumbnail pills and upgraded top badge pill fill contrast & glass panel nesting.
-  - Added `test_load_stitch_studio_templates_and_covers` (`scripts/test_pipeline.py`); all **121 automated tests** PASS (`45.592s`).
+  - **Clean Date-Free Daily Bullet Points (`src/core/content_parser.py`, `src/core/image_utils.py`, `src/core/pipeline_engine.py`, `.agent/pulse_prompts.md`)**: Updated Daily Current Affairs prompts and added `condense_exam_note(..., strip_trailing_date=True)` for Daily 9:16 slides & voiceover sync so redundant per-point dates like `(Dec 13)` are removed while keeping the slide header date and Weekly/Monthly event dates intact.
+  - Added `test_load_stitch_studio_templates_and_covers` (`scripts/test_pipeline.py`); all **121 automated tests** PASS (`49.131s`).
 
 ## [2.19.0] - 2026-12-13 (v2.19.0-dev)
 

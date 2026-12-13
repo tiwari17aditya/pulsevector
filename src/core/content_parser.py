@@ -197,13 +197,14 @@ _MONTH_SHORTHAND = {
     "August": "Aug", "September": "Sep", "October": "Oct", "November": "Nov", "December": "Dec",
 }
 
-def condense_exam_note(text: str) -> str:
+def condense_exam_note(text: str, strip_trailing_date: bool = False) -> str:
     """
     Condenses current affairs points into crisp, space-efficient student exam notes:
     - Trims empty lead preambles ('In a major move,', 'Reports indicate that')
     - Converts full months with dates to compact form ('December 4, 2026' -> 'Dec 4, 2026', 'December 4' -> 'Dec 4')
     - Abbreviates standard exam terms (Reserve Bank of India -> RBI, Supreme Court -> SC,
       Prime Minister -> PM, Government -> Govt, percent -> %, billion -> Bn, million -> Mn, crore -> Cr, versus -> vs)
+    - When `strip_trailing_date=True` (Daily Shorts), removes redundant per-point dates like '(Dec 13)'.
     """
     if not text:
         return ""
@@ -245,6 +246,23 @@ def condense_exam_note(text: str) -> str:
     ]
     for pattern, repl in replacements:
         out = re.sub(pattern, repl, out, flags=re.IGNORECASE)
+
+    if strip_trailing_date:
+        _months_rx = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)"
+        _date_core_rx = (
+            rf"(?:{_months_rx}\s+\d{{1,2}}(?:st|nd|rd|th)?(?:\s*,?\s*\d{{4}})?|"
+            rf"\d{{1,2}}(?:st|nd|rd|th)?\s+{_months_rx}(?:\s*,?\s*\d{{4}})?)"
+        )
+        # Strip parenthetical dates anywhere in point, e.g. '(Dec 13)' or '(on 13 Dec, 2026)'
+        out = re.sub(rf"\s*\((?:(?:on|of|dated|as of)\s+)?{_date_core_rx}\)", "", out, flags=re.IGNORECASE)
+        # Strip inline trailing/clause-end dates, e.g. 'on Dec 13;' or 'effective Dec 4.'
+        out = re.sub(
+            rf"(?:,|\s+(?:on|dated|effective|as of|for))?\s+{_date_core_rx}(?=\s*(?:[\.\;\!\?]|$))",
+            "",
+            out,
+            flags=re.IGNORECASE,
+        )
+        out = re.sub(r"\s+([.;,])", r"\1", out)
 
     return re.sub(r"\s+", " ", out).strip()
 
