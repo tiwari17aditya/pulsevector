@@ -21,6 +21,44 @@ from .content_parser import (
 
 ROOT_DIR = pathlib.Path(__file__).resolve().parent.parent.parent
 BACKGROUNDS_DIR = ROOT_DIR / "assets" / "backgrounds"
+STITCH_TEMPLATES_DIR = ROOT_DIR / "assets" / "stitch_templates"
+
+STITCH_TEMPLATE_MAP = {
+    "daily": "daily_shorts_cover.png",
+    "weekly": "masterclass_widescreen_cover.png",
+    "monthly": "masterclass_widescreen_cover.png",
+    "masterclass": "masterclass_widescreen_cover.png",
+    "brainteaser": "brainteaser_shorts_cover.png",
+}
+
+
+def load_stitch_studio_template(
+    template_key: str,
+    target_size: Tuple[int, int],
+    darken_factor: float = 0.90
+) -> Optional[Image.Image]:
+    """
+    Loads a cached Google Stitch studio cover template (`assets/stitch_templates/*.png`),
+    scales it cleanly to `target_size`, and applies optional darkening for high-contrast typography.
+    Returns an RGBA Image or None if no local cached template exists.
+    """
+    filename = STITCH_TEMPLATE_MAP.get((template_key or "").strip().lower())
+    if not filename:
+        return None
+    tpl_path = STITCH_TEMPLATES_DIR / filename
+    if not tpl_path.exists():
+        return None
+    try:
+        raw = Image.open(tpl_path).convert("RGBA")
+        if raw.size != target_size:
+            raw = raw.resize(target_size, Image.Resampling.LANCZOS)
+        if 0.0 < darken_factor < 1.0:
+            overlay = Image.new("RGBA", target_size, (0, 0, 0, int(255 * (1.0 - darken_factor))))
+            raw = Image.alpha_composite(raw, overlay)
+        return raw
+    except Exception as e:
+        logging.warning(f"Failed loading Stitch studio template '{tpl_path}': {e}")
+        return None
 
 CATEGORY_BACKGROUND_MAP = {
     "DEFENCE": "defence.jpg",

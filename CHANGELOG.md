@@ -5,6 +5,15 @@ All notable changes to the Pulse Vector project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.20.0] - 2026-12-13 (v2.20.0-dev)
+
+### Added
+- **Google Stitch Studio Covers & Thumbnail Compositor (`v2.20.0-dev`)**:
+  - Generated 3 studio-grade broadcast backdrop templates via the connected **Google Stitch MCP** (`projects/16556506869720666151`) and cached them offline in `assets/stitch_templates/` (`daily_shorts_cover.png` `1080x1920`, `masterclass_widescreen_cover.png` `1920x1080`, and `brainteaser_shorts_cover.png` `1080x1920`) for zero runtime API/quota cost.
+  - Implemented `load_stitch_studio_template()` (`src/core/image_utils.py`) with aspect scaling & readability darkening scrim, wired into `generate_thumbnail_slide_image()` (`src/core/video_utils.py`) for Daily/Weekly/Monthly Current Affairs covers and `generate_brainteaser_thumbnail()` (`src/brainteaser_pipeline.py`) for Brain Teaser thumbnails.
+  - Eliminated Unicode emoji `.notdef` tofu boxes on Current Affairs thumbnail pills and upgraded top badge pill fill contrast & glass panel nesting.
+  - Added `test_load_stitch_studio_templates_and_covers` (`scripts/test_pipeline.py`); all **121 automated tests** PASS (`45.592s`).
+
 ## [2.19.0] - 2026-12-13 (v2.19.0-dev)
 
 ### Restored & Upgraded

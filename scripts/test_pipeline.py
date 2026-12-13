@@ -956,6 +956,45 @@ class TestImageAndVideoUtils(unittest.TestCase):
                 with Image.open(thumb_out) as im:
                     self.assertEqual(im.size, (1080, 1920))
 
+    def test_load_stitch_studio_templates_and_covers(self):
+        """Verifies cached Google Stitch studio backdrops exist and composite cleanly for 9:16 & 16:9 covers."""
+        from core.image_utils import load_stitch_studio_template, STITCH_TEMPLATES_DIR
+        from core.video_utils import generate_thumbnail_slide_image
+        for fname, expected_sz in [
+            ("daily_shorts_cover.png", (1080, 1920)),
+            ("masterclass_widescreen_cover.png", (1920, 1080)),
+            ("brainteaser_shorts_cover.png", (1080, 1920)),
+        ]:
+            p = STITCH_TEMPLATES_DIR / fname
+            self.assertTrue(p.exists(), f"Missing cached Stitch template: {p}")
+            with Image.open(p) as im:
+                self.assertEqual(im.size, expected_sz)
+
+        self.assertIsNotNone(load_stitch_studio_template("daily", (1080, 1920)))
+        self.assertIsNotNone(load_stitch_studio_template("masterclass", (1920, 1080)))
+        self.assertIsNotNone(load_stitch_studio_template("brainteaser", (1080, 1920)))
+        self.assertIsNone(load_stitch_studio_template("nonexistent_key", (1080, 1920)))
+
+        font_reg, font_bold = ensure_fonts(pathlib.Path("pulse_archive"))
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_p = pathlib.Path(tmp_dir)
+            d_cov = tmp_p / "daily_cover.png"
+            w_cov = tmp_p / "weekly_cover.png"
+            generate_thumbnail_slide_image(
+                datetime.datetime(2026, 12, 13), font_bold, font_reg, d_cov,
+                category_name="DAILY",
+                headline_hook="1. RBI holds Repo Rate steady at 6.50% (Dec 13); FY27 GDP pegged at 7.2%. [Source: Reuters]",
+                aspect_ratio="9:16",
+            )
+            generate_thumbnail_slide_image(
+                datetime.datetime(2026, 12, 13), font_bold, font_reg, w_cov,
+                category_name="WEEKLY", aspect_ratio="16:9",
+            )
+            with Image.open(d_cov) as im_d:
+                self.assertEqual(im_d.size, (1080, 1920))
+            with Image.open(w_cov) as im_w:
+                self.assertEqual(im_w.size, (1920, 1080))
+
     def test_render_showcase_card_specialized_matrix_and_dual_templates(self):
         """Verifies Showcase v2 renderers (matrix_arrow_steps, matrix_sums, dual_progression) and long-text wrapping."""
         font_reg, font_bold = ensure_fonts(pathlib.Path("pulse_archive"))

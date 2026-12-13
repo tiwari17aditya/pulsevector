@@ -24,7 +24,7 @@ from core.genai_utils import (
 )
 from core.image_utils import (
     ensure_fonts, parse_teaser_file, wrap_text, draw_teaser_text_with_shadow,
-    verify_brainteaser_visual_boundaries
+    verify_brainteaser_visual_boundaries, load_stitch_studio_template
 )
 
 
@@ -1081,7 +1081,8 @@ def generate_brainteaser_thumbnail(target_date, slot=1) -> pathlib.Path:
         f_hero = f_sub = f_badge = ImageFont.load_default()
         
     W_canvas, H_canvas = 1080, 1920
-    canvas = create_base_background_with_glow(W_canvas, H_canvas, t=0.0)
+    stitch_bg = load_stitch_studio_template("brainteaser", (W_canvas, H_canvas), darken_factor=0.92)
+    canvas = stitch_bg if stitch_bg else create_base_background_with_glow(W_canvas, H_canvas, t=0.0)
     draw_watermark_on_image(canvas, font_bold)
     
     # Paste centered puzzle card

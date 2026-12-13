@@ -394,25 +394,32 @@ def generate_thumbnail_slide_image(
     W, H = (1920, 1080) if is_widescreen else (1080, 1920)
     cx = 960 if is_widescreen else 540
     
-    from .image_utils import load_thematic_background
-    thematic_bg = load_thematic_background(category_name, (W, H))
-    if thematic_bg:
+    from .image_utils import load_thematic_background, load_stitch_studio_template
+    stitch_key = "masterclass" if is_widescreen else category_name.lower()
+    stitch_bg = load_stitch_studio_template(stitch_key, (W, H), darken_factor=0.92)
+    thematic_bg = None if stitch_bg else load_thematic_background(category_name, (W, H))
+
+    use_stitch_frame = stitch_bg is not None
+    if stitch_bg:
+        image = stitch_bg
+    elif thematic_bg:
         image = thematic_bg
     else:
         image = create_base_background_with_glow(W, H, t=0.0)
     draw_watermark_on_image(image, font_bold_path)
-    
-    card = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_card = ImageDraw.Draw(card)
-    card_box = [(80, 60), (1840, 1020)] if is_widescreen else [(80, 360), (1000, 1560)]
-    draw_card.rounded_rectangle(
-        card_box,
-        radius=35 if is_widescreen else 40,
-        fill=(15, 23, 42, 175),
-        outline=(255, 255, 255, 35),
-        width=2
-    )
-    image.alpha_composite(card)
+
+    if not use_stitch_frame:
+        card = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        draw_card = ImageDraw.Draw(card)
+        card_box = [(80, 60), (1840, 1020)] if is_widescreen else [(80, 360), (1000, 1560)]
+        draw_card.rounded_rectangle(
+            card_box,
+            radius=35 if is_widescreen else 40,
+            fill=(15, 23, 42, 175),
+            outline=(255, 255, 255, 35),
+            width=2
+        )
+        image.alpha_composite(card)
     
     try:
         font_logo = ImageFont.truetype(str(font_bold_path), 26)
@@ -425,11 +432,12 @@ def generate_thumbnail_slide_image(
     except Exception:
         font_logo = font_sublogo = font_title = font_date = font_hook_title = font_micro = ImageFont.load_default()
     
-    draw = ImageDraw.Draw(image)
-    logo_x, logo_y = (120, 95) if is_widescreen else (140, 215)
-    draw.text((logo_x, logo_y), "P U L S E   V E C T O R", font=font_logo, fill=(255, 255, 255, 80))
+    draw = ImageDraw.Draw(image, "RGBA")
+    logo_x, logo_y = (160, 118) if is_widescreen else (140, 135)
+    draw.text((logo_x, logo_y), "P U L S E   V E C T O R", font=font_logo, fill=(255, 255, 255, 110))
     
     cat_label = category_name.upper().strip()
+    _clean_badge = lambda s: re.sub(r'[^\x00-\x7F]+', '', str(s)).strip()
     
     # Format date string
     if category_name == "WEEKLY":
@@ -446,60 +454,61 @@ def generate_thumbnail_slide_image(
     if is_widescreen:
         # 16:9 Widescreen Masterclass Layout
         badge_y = 220
-        draw.rounded_rectangle([(cx - 360, badge_y), (cx + 360, badge_y + 54)], radius=27, fill=(56, 189, 248, 30), outline=(56, 189, 248, 180), width=2)
-        draw_text_with_shadow_helper(draw, f"⚡ {cat_label} CURRENT AFFAIRS MASTERCLASS", cx, badge_y + 27, font_sublogo, text_color=(56, 189, 248, 255))
+        draw.rounded_rectangle([(cx - 380, badge_y), (cx + 380, badge_y + 56)], radius=28, fill=(10, 24, 48, 230), outline=(56, 189, 248, 210), width=2)
+        draw_text_with_shadow_helper(draw, f"{cat_label} CURRENT AFFAIRS MASTERCLASS", cx, badge_y + 28, font_sublogo, text_color=(56, 189, 248, 255))
         
         draw_text_with_shadow_helper(draw, "COMPREHENSIVE REVISION", cx, 370, font_title, text_color=(255, 255, 255, 255))
-        draw.line([(cx - 480, 440), (cx + 480, 440)], fill=(255, 255, 255, 35), width=2)
+        draw.line([(cx - 480, 440), (cx + 480, 440)], fill=(255, 255, 255, 45), width=2)
         draw_text_with_shadow_helper(draw, formatted_date_str, cx, 520, font_date, text_color=(251, 191, 36, 255))
         
         # Micro callout card
-        draw.rounded_rectangle([(cx - 420, 620), (cx + 420, 720)], radius=20, fill=(30, 41, 59, 140), outline=(255, 255, 255, 30), width=1)
-        draw_text_with_shadow_helper(draw, "🔥 FULL EXAM SYLLABUS COVERAGE & KEY TAKEAWAYS", cx, 670, font_micro, text_color=(229, 231, 235, 255))
+        draw.rounded_rectangle([(cx - 430, 620), (cx + 430, 720)], radius=20, fill=(15, 23, 42, 185), outline=(255, 255, 255, 45), width=1)
+        draw_text_with_shadow_helper(draw, "FULL EXAM SYLLABUS COVERAGE & KEY TAKEAWAYS", cx, 670, font_micro, text_color=(229, 231, 235, 255))
         
         # Bottom CTA Pill
-        draw.rounded_rectangle([(cx - 320, 800), (cx + 320, 860)], radius=25, fill=(15, 23, 42, 220), outline=(56, 189, 248, 120), width=1)
-        draw_text_with_shadow_helper(draw, "▶ WATCH COMPLETE MASTERCLASS", cx, 830, font_micro, text_color=(56, 189, 248, 230))
+        draw.rounded_rectangle([(cx - 320, 800), (cx + 320, 860)], radius=25, fill=(15, 23, 42, 220), outline=(56, 189, 248, 160), width=2)
+        draw_text_with_shadow_helper(draw, "WATCH COMPLETE MASTERCLASS", cx, 830, font_micro, text_color=(56, 189, 248, 245))
     elif headline_hook and category_name == "DAILY":
-        # --- High-Retention Headline Hook Layout (Item 4: High-Contrast Complementary Hook) ---
+        # --- High-Retention Headline Hook Layout (tofu-free Roboto typography nested inside glass panel) ---
         badge_text, hero_text = extract_thumbnail_power_hook(headline_hook)
+        badge_clean = _clean_badge(badge_text) or "CRITICAL UPDATE"
         
         # 1. Top Urgent Category Badge
-        badge_y = 440
-        draw.rounded_rectangle([(180, badge_y), (900, badge_y + 60)], radius=30, fill=(245, 158, 11, 40), outline=(245, 158, 11, 200), width=2)
-        draw_text_with_shadow_helper(draw, badge_text, cx, badge_y + 30, font_sublogo, text_color=(251, 191, 36, 255))
+        badge_y = 435
+        draw.rounded_rectangle([(200, badge_y), (880, badge_y + 60)], radius=30, fill=(38, 24, 8, 235), outline=(245, 158, 11, 220), width=2)
+        draw_text_with_shadow_helper(draw, badge_clean, cx, badge_y + 30, font_sublogo, text_color=(251, 191, 36, 255))
         
         # 2. Date Subtitle
-        draw_text_with_shadow_helper(draw, formatted_date_str, cx, 560, font_date, text_color=(148, 163, 184, 255))
-        draw.line([(240, 630), (840, 630)], fill=(255, 255, 255, 30), width=2)
+        draw_text_with_shadow_helper(draw, formatted_date_str, cx, 555, font_date, text_color=(186, 200, 220, 255))
+        draw.line([(260, 622), (820, 622)], fill=(255, 255, 255, 45), width=2)
         
-        # 3. High-Contrast Hero Card
-        preview_box = [(100, 680), (980, 1380)]
-        draw.rounded_rectangle(preview_box, radius=25, fill=(15, 23, 42, 230), outline=(56, 189, 248, 120), width=3)
+        # 3. High-Contrast Hero Card nested cleanly inside glass panel
+        preview_box = [(165, 675), (915, 1375)]
+        draw.rounded_rectangle(preview_box, radius=24, fill=(10, 16, 34, 232), outline=(56, 189, 248, 145), width=2)
         
-        # Micro pill: BREAKING INSIGHT
-        draw.rounded_rectangle([(cx - 160, 720), (cx + 160, 770)], radius=15, fill=(239, 68, 68, 240))
-        draw_text_with_shadow_helper(draw, "🔥 TOP STORY", cx, 745, font_micro, text_color=(255, 255, 255, 255))
+        # Micro pill: TOP STORY (zero emoji tofu)
+        draw.rounded_rectangle([(cx - 140, 718), (cx + 140, 768)], radius=18, fill=(239, 68, 68, 240))
+        draw_text_with_shadow_helper(draw, "TOP STORY", cx, 743, font_micro, text_color=(255, 255, 255, 255))
         
         # Giant 2-3 Word Hero Punch Text (high-contrast yellow)
-        draw_text_with_shadow_helper(draw, hero_text, cx, 860, font_title, text_color=(251, 191, 36, 255))
+        draw_text_with_shadow_helper(draw, hero_text, cx, 855, font_title, text_color=(251, 191, 36, 255))
         
-        # Clean and wrap complementary preview
+        # Clean and wrap complementary preview cleanly inside 750px hero card
         clean_headline = re.sub(r"^[\d\.\-\s]+", "", headline_hook).strip()
         clean_headline = re.sub(r"\[Source:[^\]]+\]", "", clean_headline, flags=re.IGNORECASE).strip()
         from .content_parser import clean_markdown_decorations
         clean_headline = clean_markdown_decorations(clean_headline)
         
         from .image_utils import wrap_text
-        lines = wrap_text(clean_headline, font_hook_title, max_width=760)
-        curr_y = 990
+        lines = wrap_text(clean_headline, font_hook_title, max_width=680)
+        curr_y = 985
         for line in lines[:3]:
             draw_text_with_shadow_helper(draw, line, cx, curr_y, font_hook_title, text_color=(229, 231, 235, 255))
             curr_y += 65
             
         # 4. Bottom Call-To-Action Pill
-        draw.rounded_rectangle([(240, 1440), (840, 1500)], radius=25, fill=(15, 23, 42, 220), outline=(255, 255, 255, 30), width=1)
-        draw_text_with_shadow_helper(draw, "▶ WATCH COMPLETE DAILY BRIEFING", cx, 1470, font_micro, text_color=(56, 189, 248, 230))
+        draw.rounded_rectangle([(230, 1435), (850, 1495)], radius=25, fill=(10, 16, 34, 225), outline=(56, 189, 248, 140), width=2)
+        draw_text_with_shadow_helper(draw, "WATCH COMPLETE DAILY BRIEFING", cx, 1465, font_micro, text_color=(56, 189, 248, 245))
     else:
         # Standard Classic Title Card
         draw_text_with_shadow_helper(draw, cat_label, cx, 660, font_sublogo, text_color=(56, 189, 248, 200))
