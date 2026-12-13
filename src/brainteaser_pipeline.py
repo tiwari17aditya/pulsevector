@@ -7,6 +7,7 @@ import pathlib
 import random
 import math
 import shutil
+from typing import Dict, Any
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
@@ -213,6 +214,23 @@ def compute_adaptive_series_layout(series_text, font_bold_path, max_w=460, max_h
     total_h = len(wrapped) * lh + 26
     return font, wrapped, lh, total_h
 
+def _draw_option_letter_circle(draw, circle_cx, circle_cy, opt_letter, font_opt, circle_r=15):
+    """Draws a crisp circular letter badge (A..D) with proportional inner letter sizing."""
+    draw.ellipse(
+        [(circle_cx - circle_r, circle_cy - circle_r), (circle_cx + circle_r, circle_cy + circle_r)],
+        fill=(56, 189, 248, 65), outline=(56, 189, 248), width=2
+    )
+    font_path = getattr(font_opt, 'path', None)
+    letter_font = font_opt
+    if font_path:
+        try:
+            letter_sz = max(14, min(20, getattr(font_opt, 'size', 26) - 6))
+            letter_font = ImageFont.truetype(str(font_path), letter_sz)
+        except Exception:
+            pass
+    draw_teaser_text_with_shadow(draw, opt_letter, circle_cx, circle_cy, letter_font, text_color=(255, 255, 255), anchor="mm")
+
+
 def draw_options_standard(draw, options, opt_y_start, font_opt, fill_color=(15, 23, 42, 120), outline_color=(255, 255, 255, 35)):
     max_opt_w = 0
     for opt in options:
@@ -226,8 +244,8 @@ def draw_options_standard(draw, options, opt_y_start, font_opt, fill_color=(15, 
     if not use_vertical:
         col1_x = W / 2 - 135
         col2_x = W / 2 + 135
-        box_w, box_h = 240, 54
-        gap_y = 12
+        box_w, box_h = 240, 56
+        gap_y = 16
         total_grid_h = box_h * 2 + gap_y
         
         # Absolute safety bounds clamping for 2x2 grid
@@ -263,13 +281,12 @@ def draw_options_standard(draw, options, opt_y_start, font_opt, fill_color=(15, 
             
             draw.rounded_rectangle([(x1, y1), (x2, y2)], radius=15, fill=fill_color, outline=outline_color, width=2)
             
-            circle_r = 14
-            circle_cx = x1 + circle_r + 10
+            circle_r = 15
+            circle_cx = x1 + circle_r + 12
             circle_cy = cy
-            draw.ellipse([(circle_cx - circle_r, circle_cy - circle_r), (circle_cx + circle_r, circle_cy + circle_r)], fill=(56, 189, 248, 65), outline=(56, 189, 248), width=2)
-            draw_teaser_text_with_shadow(draw, opt_letter, circle_cx, circle_cy, font_opt, text_color=(255, 255, 255), anchor="mm")
+            _draw_option_letter_circle(draw, circle_cx, circle_cy, opt_letter, font_opt, circle_r=circle_r)
             
-            draw_fitted_option_text(draw, opt_val, circle_cx + circle_r + 10, cy, font_opt, max_w=box_w - (circle_r * 2 + 25), anchor="lm")
+            draw_fitted_option_text(draw, opt_val, circle_cx + circle_r + 12, cy, font_opt, max_w=box_w - (circle_r * 2 + 28), anchor="lm")
         return opt_y_start + total_grid_h
     else:
         box_w, box_h = 500, 44
@@ -301,13 +318,12 @@ def draw_options_standard(draw, options, opt_y_start, font_opt, fill_color=(15, 
             
             draw.rounded_rectangle([(x1, y1), (x2, y2)], radius=12, fill=fill_color, outline=outline_color, width=2)
             
-            circle_r = 14
+            circle_r = 15
             circle_cx = x1 + circle_r + 12
             circle_cy = cy
-            draw.ellipse([(circle_cx - circle_r, circle_cy - circle_r), (circle_cx + circle_r, circle_cy + circle_r)], fill=(56, 189, 248, 65), outline=(56, 189, 248), width=2)
-            draw_teaser_text_with_shadow(draw, opt_letter, circle_cx, circle_cy, font_opt, text_color=(255, 255, 255), anchor="mm")
+            _draw_option_letter_circle(draw, circle_cx, circle_cy, opt_letter, font_opt, circle_r=circle_r)
             
-            draw_fitted_option_text(draw, opt_val, circle_cx + circle_r + 12, cy, font_opt, max_w=box_w - (circle_r * 2 + 30), anchor="lm")
+            draw_fitted_option_text(draw, opt_val, circle_cx + circle_r + 12, cy, font_opt, max_w=box_w - (circle_r * 2 + 32), anchor="lm")
         return opt_y_start + total_h
 
 def draw_options_capsule(draw, options, opt_y_start, font_opt):
@@ -453,270 +469,177 @@ def draw_options_cropped(draw, options, opt_y_start, font_opt):
         return opt_y_start + total_h
 
 
-# --- Layout Cards Drawing Engines ---
+def compute_balanced_card_rhythm(
+    data: Dict[str, Any],
+    f_sub: ImageFont.ImageFont,
+    font_bold_path: pathlib.Path,
+    f_options: ImageFont.ImageFont,
+    q_max_w: int = 560,
+    series_max_w: int = 460,
+    extra_box_h: int = 0
+) -> Dict[str, Any]:
+    """
+    Computes proportional vertical coordinates within the 656x656 safe interior [48..588]
+    so text-to-text gaps are neither cramped nor awkwardly large.
+    """
+    wrapped_q = wrap_text(data["question_header"], f_sub, q_max_w)
+    q_lh = 28
+    q_block_h = max(q_lh, len(wrapped_q) * q_lh)
+
+    options = data.get("options", [])
+    max_opt_w = max((f_options.getlength(opt) for opt in options), default=0)
+    use_vertical = (max_opt_w > 200) or (len(options) != 4)
+    opt_block_h = (len(options[:4]) * 44 + max(0, len(options[:4]) - 1) * 10) if use_vertical else (58 * 2 + 16)
+
+    # First estimate remaining budget for the series box cleanly
+    max_series_budget = max(110, min(220, 585 - (75 + 22 + q_block_h + 20 + opt_block_h + 24) - extra_box_h))
+    f_series_adapt, wrapped_series, lh, raw_box_h = compute_adaptive_series_layout(
+        data["series"], font_bold_path, max_w=series_max_w, max_h=max_series_budget
+    )
+    box_h = max(raw_box_h, 96)
+
+    # Compute true vertical slack across [54 .. 580] and distribute smoothly (bounded min..max)
+    header_h = 40
+    total_content_h = header_h + q_block_h + box_h + extra_box_h + opt_block_h
+    slack = max(60, 526 - total_content_h)
+
+    gap_hdr_q = max(20, min(36, int(slack * 0.24)))
+    gap_q_card = max(18, min(32, int(slack * 0.24)))
+    gap_card_opt = max(22, min(38, int(slack * 0.28)))
+    used_inner_h = total_content_h + gap_hdr_q + gap_q_card + gap_card_opt
+
+    # Center the full block harmoniously in [56..584], clamped so header stays near 66..96
+    top_start = max(64, min(96, 56 + (528 - used_inner_h) // 2))
+    header_y = top_start + 18
+    q_start_y = top_start + header_h + gap_hdr_q + (q_lh // 2)
+    card_y1 = top_start + header_h + gap_hdr_q + q_block_h + gap_q_card
+    card_y2 = card_y1 + box_h + extra_box_h
+    opt_y_start = min(585 - opt_block_h, card_y2 + gap_card_opt)
+
+    return {
+        "header_y": header_y,
+        "wrapped_q": wrapped_q,
+        "q_start_y": q_start_y,
+        "q_lh": q_lh,
+        "f_series_adapt": f_series_adapt,
+        "wrapped_series": wrapped_series,
+        "lh": lh,
+        "card_y1": card_y1,
+        "card_y2": card_y2,
+        "opt_y_start": opt_y_start,
+    }
+
+
+def _draw_styled_layout_core(
+    draw, data, fonts, *,
+    title_text: str, title_color, q_color, series_color,
+    draw_card_box_fn, series_max_w: int = 460, extra_box_h: int = 0,
+    date_prefix: str = "", date_color=(255, 255, 255, 160),
+    q_prefix: str = "", series_fmt_fn=None, opt_style: str = "standard",
+    opt_fill=(15, 23, 42, 120), opt_outline=(255, 255, 255, 35)
+):
+    """Shared balanced layout renderer for all 10 rotating Brain Teaser card templates."""
+    f_header, f_sub, f_series, f_options, f_watermark, f_date = fonts
+    font_bold_path = getattr(f_series, 'path', ARCHIVE_DIR.parent / "fonts" / "Roboto-Bold.ttf")
+    r = compute_balanced_card_rhythm(
+        data, f_sub, font_bold_path, f_options,
+        q_max_w=540, series_max_w=series_max_w, extra_box_h=extra_box_h
+    )
+    draw_teaser_text_with_shadow(draw, title_text, 328, r["header_y"], f_header, text_color=title_color)
+    if data.get("date"):
+        draw_teaser_text_with_shadow(draw, f"{date_prefix}{data['date']}", 616, 32, f_date, text_color=date_color, anchor="rt")
+
+    for idx, line in enumerate(r["wrapped_q"]):
+        prefix = q_prefix if (idx == 0 and q_prefix) else ""
+        draw_teaser_text_with_shadow(draw, f"{prefix}{line}", 328, r["q_start_y"] + idx * r["q_lh"], f_sub, text_color=q_color)
+
+    card_y1, card_y2 = r["card_y1"], r["card_y2"]
+    draw_card_box_fn(draw, 78, card_y1, 578, card_y2)
+
+    lines = r["wrapped_series"]
+    lh = r["lh"]
+    inner_top = card_y1 + extra_box_h
+    content_h = len(lines) * lh
+    s_y = inner_top + ((card_y2 - inner_top) - content_h) // 2 + lh // 2
+    for line in lines:
+        txt = series_fmt_fn(line) if series_fmt_fn else line
+        draw_teaser_text_with_shadow(draw, txt, 328, s_y, r["f_series_adapt"], text_color=series_color)
+        s_y += lh
+
+    if opt_style == "capsule":
+        draw_options_capsule(draw, data["options"], r["opt_y_start"], f_options)
+    elif opt_style == "cropped":
+        draw_options_cropped(draw, data["options"], r["opt_y_start"], f_options)
+    else:
+        draw_options_standard(draw, data["options"], r["opt_y_start"], f_options, fill_color=opt_fill, outline_color=opt_outline)
+
+
+# --- Layout Cards Drawing Engines (10 Distinct Rotating Templates) ---
 
 def draw_layout_1(draw, data, fonts):
-    f_header, f_sub, f_series, f_options, f_watermark, f_date = fonts
-    card_x1, card_x2 = 78, 578
-    draw_teaser_text_with_shadow(draw, "Daily Brain Teaser:-", 328, 70, f_header, text_color=(251, 191, 36))
-    if data.get("date"):
-        draw_teaser_text_with_shadow(draw, data["date"], 616, 35, f_date, text_color=(255, 255, 255, 160), anchor="rt")
-    wrapped_q = wrap_text(data["question_header"], f_sub, 560)
-    current_y = 125
-    for line in wrapped_q:
-        draw_teaser_text_with_shadow(draw, line, 328, current_y, f_sub, text_color=(229, 231, 235))
-        current_y += 28
-    font_bold_path = getattr(f_series, 'path', ARCHIVE_DIR.parent / "fonts" / "Roboto-Bold.ttf")
-    max_series_h = min(210, 585 - current_y - 140 - 15)
-    f_series_adapt, wrapped_series, lh, box_h = compute_adaptive_series_layout(
-        data["series"], font_bold_path, max_w=460, max_h=max_series_h
-    )
-    card_y1 = current_y + 12
-    card_y2 = card_y1 + box_h
-    draw.rounded_rectangle([(card_x1, card_y1), (card_x2, card_y2)], radius=20, fill=(15, 23, 42, 140), outline=(255, 255, 255, 45), width=2)
-    s_y = card_y1 + 13 + lh // 2
-    for line in wrapped_series:
-        draw_teaser_text_with_shadow(draw, line, 328, s_y, f_series_adapt, text_color=(56, 189, 248))
-        s_y += lh
-    draw_options_standard(draw, data["options"], card_y2 + 16, f_options)
+    def _box(d, x1, y1, x2, y2):
+        d.rounded_rectangle([(x1, y1), (x2, y2)], radius=20, fill=(15, 23, 42, 140), outline=(255, 255, 255, 45), width=2)
+    _draw_styled_layout_core(draw, data, fonts, title_text="Daily Brain Teaser:-", title_color=(251, 191, 36), q_color=(229, 231, 235), series_color=(56, 189, 248), draw_card_box_fn=_box)
 
 def draw_layout_2(draw, data, fonts):
-    f_header, f_sub, f_series, f_options, f_watermark, f_date = fonts
-    card_x1, card_x2 = 78, 578
-    draw_teaser_text_with_shadow(draw, "Brain Teaser Daily", 328, 70, f_header, text_color=(56, 189, 248))
-    if data.get("date"):
-        draw_teaser_text_with_shadow(draw, data["date"], 616, 35, f_date, text_color=(255, 255, 255, 160), anchor="rt")
-    wrapped_q = wrap_text(data["question_header"], f_sub, 560)
-    current_y = 125
-    for line in wrapped_q:
-        draw_teaser_text_with_shadow(draw, line, 328, current_y, f_sub, text_color=(255, 255, 255))
-        current_y += 28
-    font_bold_path = getattr(f_series, 'path', ARCHIVE_DIR.parent / "fonts" / "Roboto-Bold.ttf")
-    max_series_h = min(210, 585 - current_y - 140 - 15)
-    f_series_adapt, wrapped_series, lh, box_h = compute_adaptive_series_layout(
-        data["series"], font_bold_path, max_w=460, max_h=max_series_h
-    )
-    card_y1 = current_y + 12
-    card_y2 = card_y1 + box_h
-    draw.rounded_rectangle([(card_x1 - 3, card_y1 - 3), (card_x2 + 3, card_y2 + 3)], radius=23, outline=(34, 197, 94, 180), width=3)
-    draw.rounded_rectangle([(card_x1, card_y1), (card_x2, card_y2)], radius=20, fill=(0, 0, 0, 220), outline=(255, 255, 255, 60), width=1)
-    s_y = card_y1 + 13 + lh // 2
-    for line in wrapped_series:
-        draw_teaser_text_with_shadow(draw, line, 328, s_y, f_series_adapt, text_color=(34, 197, 94))
-        s_y += lh
-    draw_options_standard(draw, data["options"], card_y2 + 16, f_options, fill_color=(0, 0, 0, 200), outline_color=(34, 197, 94, 80))
+    def _box(d, x1, y1, x2, y2):
+        d.rounded_rectangle([(x1 - 3, y1 - 3), (x2 + 3, y2 + 3)], radius=23, outline=(34, 197, 94, 180), width=3)
+        d.rounded_rectangle([(x1, y1), (x2, y2)], radius=20, fill=(0, 0, 0, 220), outline=(255, 255, 255, 60), width=1)
+    _draw_styled_layout_core(draw, data, fonts, title_text="Brain Teaser Daily", title_color=(56, 189, 248), q_color=(255, 255, 255), series_color=(34, 197, 94), draw_card_box_fn=_box, opt_fill=(0, 0, 0, 200), opt_outline=(34, 197, 94, 80))
 
 def draw_layout_3(draw, data, fonts):
-    f_header, f_sub, f_series, f_options, f_watermark, f_date = fonts
-    card_x1, card_x2 = 78, 578
-    draw_teaser_text_with_shadow(draw, "★ DAILY CHALLENGE ★", 328, 70, f_header, text_color=(245, 158, 11))
-    if data.get("date"):
-        draw_teaser_text_with_shadow(draw, data["date"], 616, 35, f_date, text_color=(255, 255, 255, 140), anchor="rt")
-    wrapped_q = wrap_text(data["question_header"], f_sub, 560)
-    current_y = 125
-    for line in wrapped_q:
-        draw_teaser_text_with_shadow(draw, line, 328, current_y, f_sub, text_color=(254, 243, 199))
-        current_y += 28
-    font_bold_path = getattr(f_series, 'path', ARCHIVE_DIR.parent / "fonts" / "Roboto-Bold.ttf")
-    max_series_h = min(210, 585 - current_y - 140 - 15)
-    f_series_adapt, wrapped_series, lh, box_h = compute_adaptive_series_layout(
-        data["series"], font_bold_path, max_w=460, max_h=max_series_h
-    )
-    card_y1 = current_y + 12
-    card_y2 = card_y1 + box_h
-    draw.rounded_rectangle([(card_x1, card_y1), (card_x2, card_y2)], radius=20, fill=(30, 20, 10, 160), outline=(245, 158, 11, 200), width=2)
-    draw.rounded_rectangle([(card_x1 + 6, card_y1 + 6), (card_x2 - 6, card_y2 - 6)], radius=14, outline=(245, 158, 11, 100), width=1)
-    s_y = card_y1 + 13 + lh // 2
-    for line in wrapped_series:
-        draw_teaser_text_with_shadow(draw, line, 328, s_y, f_series_adapt, text_color=(245, 158, 11))
-        s_y += lh
-    draw_options_standard(draw, data["options"], card_y2 + 16, f_options, fill_color=(30, 20, 10, 140), outline_color=(245, 158, 11, 120))
+    def _box(d, x1, y1, x2, y2):
+        d.rounded_rectangle([(x1, y1), (x2, y2)], radius=20, fill=(30, 20, 10, 160), outline=(245, 158, 11, 200), width=2)
+        d.rounded_rectangle([(x1 + 6, y1 + 6), (x2 - 6, y2 - 6)], radius=14, outline=(245, 158, 11, 100), width=1)
+    _draw_styled_layout_core(draw, data, fonts, title_text="* DAILY CHALLENGE *", title_color=(245, 158, 11), q_color=(254, 243, 199), series_color=(245, 158, 11), draw_card_box_fn=_box, opt_fill=(30, 20, 10, 140), opt_outline=(245, 158, 11, 120))
 
 def draw_layout_4(draw, data, fonts):
-    f_header, f_sub, f_series, f_options, f_watermark, f_date = fonts
-    draw_teaser_text_with_shadow(draw, "Brain Teaser", 328, 70, f_header, text_color=(236, 72, 153))
-    if data.get("date"):
-        draw_teaser_text_with_shadow(draw, data["date"], 616, 35, f_date, text_color=(255, 255, 255, 160), anchor="rt")
-    wrapped_q = wrap_text(data["question_header"], f_sub, 480)
-    q_box_h = len(wrapped_q) * 26 + 20
-    q_y1 = 120
-    q_y2 = q_y1 + q_box_h
-    draw.rounded_rectangle([(78, q_y1), (578, q_y2)], radius=15, fill=(15, 23, 42, 120), outline=(236, 72, 153, 60), width=1)
-    for idx, line in enumerate(wrapped_q):
-        draw_teaser_text_with_shadow(draw, line, 328, q_y1 + 10 + idx*26 + 13, f_sub, text_color=(229, 231, 235))
-    font_bold_path = getattr(f_series, 'path', ARCHIVE_DIR.parent / "fonts" / "Roboto-Bold.ttf")
-    max_series_h = min(200, 585 - q_y2 - 140 - 20)
-    f_series_adapt, wrapped_series, lh, box_h = compute_adaptive_series_layout(
-        data["series"], font_bold_path, max_w=460, max_h=max_series_h
-    )
-    s_y1 = q_y2 + 15
-    s_y2 = s_y1 + box_h
-    draw.rounded_rectangle([(78, s_y1), (578, s_y2)], radius=15, fill=(15, 23, 42, 180), outline=(255, 255, 255, 50), width=2)
-    s_y = s_y1 + 12 + lh // 2
-    for line in wrapped_series:
-        draw_teaser_text_with_shadow(draw, line, 328, s_y, f_series_adapt, text_color=(236, 72, 153))
-        s_y += lh
-    draw_options_standard(draw, data["options"], s_y2 + 16, f_options)
+    def _box(d, x1, y1, x2, y2):
+        d.rounded_rectangle([(x1, y1), (x2, y2)], radius=15, fill=(15, 23, 42, 180), outline=(236, 72, 153, 130), width=2)
+    _draw_styled_layout_core(draw, data, fonts, title_text="Brain Teaser", title_color=(236, 72, 153), q_color=(229, 231, 235), series_color=(236, 72, 153), draw_card_box_fn=_box)
 
 def draw_layout_5(draw, data, fonts):
-    f_header, f_sub, f_series, f_options, f_watermark, f_date = fonts
-    draw_teaser_text_with_shadow(draw, "Daily Brain Teaser", 328, 65, f_header, text_color=(99, 102, 241))
-    if data.get("date"):
-        draw_teaser_text_with_shadow(draw, data["date"], 616, 35, f_date, text_color=(255, 255, 255, 160), anchor="rt")
-    wrapped_q = wrap_text(data["question_header"], f_sub, 560)
-    current_y = 115
-    for line in wrapped_q:
-        draw_teaser_text_with_shadow(draw, line, 328, current_y, f_sub, text_color=(229, 231, 235))
-        current_y += 28
-    font_bold_path = getattr(f_series, 'path', ARCHIVE_DIR.parent / "fonts" / "Roboto-Bold.ttf")
-    max_series_h = min(200, 585 - current_y - 140 - 20)
-    f_series_adapt, wrapped_series, lh, box_h = compute_adaptive_series_layout(
-        data["series"], font_bold_path, max_w=460, max_h=max_series_h
-    )
-    s_y1 = current_y + 15
-    s_y2 = s_y1 + box_h
-    draw.rounded_rectangle([(78, s_y1), (578, s_y2)], radius=min(22, box_h/2), fill=(15, 23, 42, 150), outline=(99, 102, 241, 100), width=2)
-    s_y = s_y1 + 12 + lh // 2
-    for line in wrapped_series:
-        draw_teaser_text_with_shadow(draw, line, 328, s_y, f_series_adapt, text_color=(99, 102, 241))
-        s_y += lh
-    draw_options_capsule(draw, data["options"], s_y2 + 16, f_options)
+    def _box(d, x1, y1, x2, y2):
+        d.rounded_rectangle([(x1, y1), (x2, y2)], radius=min(22, (y2 - y1) / 2), fill=(15, 23, 42, 150), outline=(99, 102, 241, 120), width=2)
+    _draw_styled_layout_core(draw, data, fonts, title_text="Daily Brain Teaser", title_color=(99, 102, 241), q_color=(229, 231, 235), series_color=(99, 102, 241), draw_card_box_fn=_box, opt_style="capsule")
 
 def draw_layout_6(draw, data, fonts):
-    f_header, f_sub, f_series, f_options, f_watermark, f_date = fonts
-    draw_teaser_text_with_shadow(draw, "BRAIN TEASER CHALLENGE", 328, 70, f_header, text_color=(14, 165, 233))
-    if data.get("date"):
-        draw_teaser_text_with_shadow(draw, data["date"], 616, 35, f_date, text_color=(255, 255, 255, 140), anchor="rt")
-    wrapped_q = wrap_text(data["question_header"], f_sub, 560)
-    current_y = 125
-    for line in wrapped_q:
-        draw_teaser_text_with_shadow(draw, line, 328, current_y, f_sub, text_color=(229, 231, 235))
-        current_y += 28
-    font_bold_path = getattr(f_series, 'path', ARCHIVE_DIR.parent / "fonts" / "Roboto-Bold.ttf")
-    max_series_h = min(200, 585 - current_y - 140 - 20)
-    f_series_adapt, wrapped_series, lh, box_h = compute_adaptive_series_layout(
-        data["series"], font_bold_path, max_w=440, max_h=max_series_h
-    )
-    card_y1 = current_y + 12
-    card_y2 = card_y1 + box_h
-    x1, y1, x2, y2 = 78, card_y1, 578, card_y2
-    c = min(20, box_h // 4)
-    points = [
-        (x1 + c, y1), (x2 - c, y1), (x2, y1 + c), (x2, y2 - c),
-        (x2 - c, y2), (x1 + c, y2), (x1, y2 - c), (x1, y1 + c)
-    ]
-    draw.polygon(points, fill=(15, 23, 42, 140), outline=(14, 165, 233, 160))
-    s_y = card_y1 + 12 + lh // 2
-    for line in wrapped_series:
-        draw_teaser_text_with_shadow(draw, line, 328, s_y, f_series_adapt, text_color=(14, 165, 233))
-        s_y += lh
-    draw_options_cropped(draw, data["options"], card_y2 + 16, f_options)
+    def _box(d, x1, y1, x2, y2):
+        c = min(20, (y2 - y1) // 4)
+        pts = [(x1 + c, y1), (x2 - c, y1), (x2, y1 + c), (x2, y2 - c), (x2 - c, y2), (x1 + c, y2), (x1, y2 - c), (x1, y1 + c)]
+        d.polygon(pts, fill=(15, 23, 42, 140), outline=(14, 165, 233, 160))
+    _draw_styled_layout_core(draw, data, fonts, title_text="BRAIN TEASER CHALLENGE", title_color=(14, 165, 233), q_color=(229, 231, 235), series_color=(14, 165, 233), draw_card_box_fn=_box, series_max_w=440, opt_style="cropped")
 
 def draw_layout_7(draw, data, fonts):
-    f_header, f_sub, f_series, f_options, f_watermark, f_date = fonts
-    card_x1, card_x2 = 78, 578
-    draw_teaser_text_with_shadow(draw, "> DAILY CHALLENGE", 328, 70, f_header, text_color=(34, 197, 94))
-    if data.get("date"):
-        draw_teaser_text_with_shadow(draw, f"DATE: {data['date']}", 616, 35, f_date, text_color=(34, 197, 94, 200), anchor="rt")
-    wrapped_q = wrap_text(data["question_header"], f_sub, 560)
-    current_y = 125
-    for line in wrapped_q:
-        draw_teaser_text_with_shadow(draw, f"> {line}", 328, current_y, f_sub, text_color=(74, 222, 128))
-        current_y += 28
-    font_bold_path = getattr(f_series, 'path', ARCHIVE_DIR.parent / "fonts" / "Roboto-Bold.ttf")
-    max_series_h = min(200, 585 - current_y - 140 - 20)
-    f_series_adapt, wrapped_series, lh, box_h = compute_adaptive_series_layout(
-        data["series"], font_bold_path, max_w=460, max_h=max_series_h
+    def _box(d, x1, y1, x2, y2):
+        d.rounded_rectangle([(x1, y1), (x2, y2)], radius=10, fill=(0, 0, 0, 240), outline=(34, 197, 94, 150), width=2)
+        d.rounded_rectangle([(x1, y1), (x2, y1 + 25)], radius=10, fill=(34, 197, 94, 40))
+        d.ellipse([(90, y1 + 8), (98, y1 + 16)], fill=(239, 68, 68))
+        d.ellipse([(105, y1 + 8), (113, y1 + 16)], fill=(245, 158, 11))
+        d.ellipse([(120, y1 + 8), (128, y1 + 16)], fill=(34, 197, 94))
+    _draw_styled_layout_core(
+        draw, data, fonts, title_text="> DAILY CHALLENGE", title_color=(34, 197, 94),
+        q_color=(74, 222, 128), series_color=(34, 197, 94), draw_card_box_fn=_box,
+        extra_box_h=16, date_prefix="DATE: ", date_color=(34, 197, 94, 200),
+        q_prefix="> ", series_fmt_fn=lambda l: f"[ {l} ]", opt_fill=(0, 0, 0, 240), opt_outline=(34, 197, 94, 100)
     )
-    card_y1 = current_y + 12
-    card_y2 = card_y1 + box_h + 12
-    draw.rounded_rectangle([(card_x1, card_y1), (card_x2, card_y2)], radius=10, fill=(0, 0, 0, 240), outline=(34, 197, 94, 150), width=2)
-    draw.rounded_rectangle([(card_x1, card_y1), (card_x2, card_y1 + 25)], radius=10, fill=(34, 197, 94, 40))
-    draw.ellipse([(90, card_y1 + 8), (98, card_y1 + 16)], fill=(239, 68, 68))
-    draw.ellipse([(105, card_y1 + 8), (113, card_y1 + 16)], fill=(245, 158, 11))
-    draw.ellipse([(120, card_y1 + 8), (128, card_y1 + 16)], fill=(34, 197, 94))
-    s_y = card_y1 + 30 + lh // 2
-    for line in wrapped_series:
-        draw_teaser_text_with_shadow(draw, f"[ {line} ]", 328, s_y, f_series_adapt, text_color=(34, 197, 94))
-        s_y += lh
-    draw_options_standard(draw, data["options"], card_y2 + 16, f_options, fill_color=(0, 0, 0, 240), outline_color=(34, 197, 94, 100))
 
 def draw_layout_8(draw, data, fonts):
-    f_header, f_sub, f_series, f_options, f_watermark, f_date = fonts
-    card_x1, card_x2 = 78, 578
-    draw_teaser_text_with_shadow(draw, "Brain Teaser Challenge", 328, 70, f_header, text_color=(255, 255, 255))
-    if data.get("date"):
-        draw_teaser_text_with_shadow(draw, data["date"], 616, 35, f_date, text_color=(255, 255, 255, 140), anchor="rt")
-    wrapped_q = wrap_text(data["question_header"], f_sub, 560)
-    current_y = 125
-    for line in wrapped_q:
-        draw_teaser_text_with_shadow(draw, line, 328, current_y, f_sub, text_color=(229, 231, 235))
-        current_y += 28
-    font_bold_path = getattr(f_series, 'path', ARCHIVE_DIR.parent / "fonts" / "Roboto-Bold.ttf")
-    max_series_h = min(200, 585 - current_y - 140 - 20)
-    f_series_adapt, wrapped_series, lh, box_h = compute_adaptive_series_layout(
-        data["series"], font_bold_path, max_w=440, max_h=max_series_h
-    )
-    card_y1 = current_y + 12
-    card_y2 = card_y1 + box_h
-    draw.rounded_rectangle([(card_x1, card_y1), (card_x2, card_y2)], radius=8, fill=(15, 23, 42, 210), outline=(100, 116, 139, 100), width=1)
-    draw.rectangle([(card_x1, card_y1 + 10), (card_x1 + 6, card_y2 - 10)], fill=(249, 115, 22))
-    s_y = card_y1 + 13 + lh // 2
-    for line in wrapped_series:
-        draw_teaser_text_with_shadow(draw, line, 328, s_y, f_series_adapt, text_color=(249, 115, 22))
-        s_y += lh
-    draw_options_standard(draw, data["options"], card_y2 + 16, f_options, fill_color=(15, 23, 42, 180), outline_color=(100, 116, 139, 80))
+    def _box(d, x1, y1, x2, y2):
+        d.rounded_rectangle([(x1, y1), (x2, y2)], radius=8, fill=(15, 23, 42, 210), outline=(100, 116, 139, 100), width=1)
+        d.rectangle([(x1, y1 + 10), (x1 + 6, y2 - 10)], fill=(249, 115, 22))
+    _draw_styled_layout_core(draw, data, fonts, title_text="Brain Teaser Challenge", title_color=(255, 255, 255), q_color=(229, 231, 235), series_color=(249, 115, 22), draw_card_box_fn=_box, series_max_w=440, opt_fill=(15, 23, 42, 180), opt_outline=(100, 116, 139, 80))
 
 def draw_layout_9(draw, data, fonts):
-    f_header, f_sub, f_series, f_options, f_watermark, f_date = fonts
-    card_x1, card_x2 = 78, 578
-    draw_teaser_text_with_shadow(draw, "Mind Workout Daily", 328, 70, f_header, text_color=(253, 224, 71))
-    if data.get("date"):
-        draw_teaser_text_with_shadow(draw, data["date"], 616, 35, f_date, text_color=(255, 255, 255, 140), anchor="rt")
-    wrapped_q = wrap_text(data["question_header"], f_sub, 560)
-    current_y = 125
-    for line in wrapped_q:
-        draw_teaser_text_with_shadow(draw, line, 328, current_y, f_sub, text_color=(229, 231, 235))
-        current_y += 28
-    font_bold_path = getattr(f_series, 'path', ARCHIVE_DIR.parent / "fonts" / "Roboto-Bold.ttf")
-    max_series_h = min(200, 585 - current_y - 140 - 20)
-    f_series_adapt, wrapped_series, lh, box_h = compute_adaptive_series_layout(
-        data["series"], font_bold_path, max_w=460, max_h=max_series_h
-    )
-    card_y1 = current_y + 12
-    card_y2 = card_y1 + box_h
-    draw.rounded_rectangle([(card_x1, card_y1), (card_x2, card_y2)], radius=22, fill=(15, 23, 42, 100), outline=(217, 70, 239, 180), width=2)
-    draw.rounded_rectangle([(card_x1 + 3, card_y1 + 3), (card_x2 - 3, card_y2 - 3)], radius=19, outline=(6, 182, 212, 120), width=1)
-    s_y = card_y1 + 13 + lh // 2
-    for line in wrapped_series:
-        draw_teaser_text_with_shadow(draw, line, 328, s_y, f_series_adapt, text_color=(253, 224, 71))
-        s_y += lh
-    draw_options_standard(draw, data["options"], card_y2 + 16, f_options)
+    def _box(d, x1, y1, x2, y2):
+        d.rounded_rectangle([(x1, y1), (x2, y2)], radius=22, fill=(15, 23, 42, 100), outline=(217, 70, 239, 180), width=2)
+        d.rounded_rectangle([(x1 + 3, y1 + 3), (x2 - 3, y2 - 3)], radius=19, outline=(6, 182, 212, 120), width=1)
+    _draw_styled_layout_core(draw, data, fonts, title_text="Mind Workout Daily", title_color=(253, 224, 71), q_color=(229, 231, 235), series_color=(253, 224, 71), draw_card_box_fn=_box)
 
 def draw_layout_10(draw, data, fonts):
-    f_header, f_sub, f_series, f_options, f_watermark, f_date = fonts
-    card_x1, card_x2 = 78, 578
-    draw_teaser_text_with_shadow(draw, "Challenge of the Day", 328, 70, f_header, text_color=(255, 255, 255))
-    if data.get("date"):
-        draw_teaser_text_with_shadow(draw, data["date"], 616, 35, f_date, text_color=(255, 255, 255, 140), anchor="rt")
-    wrapped_q = wrap_text(data["question_header"], f_sub, 560)
-    current_y = 125
-    for line in wrapped_q:
-        draw_teaser_text_with_shadow(draw, line, 328, current_y, f_sub, text_color=(229, 231, 235))
-        current_y += 28
-    font_bold_path = getattr(f_series, 'path', ARCHIVE_DIR.parent / "fonts" / "Roboto-Bold.ttf")
-    max_series_h = min(200, 585 - current_y - 140 - 20)
-    f_series_adapt, wrapped_series, lh, box_h = compute_adaptive_series_layout(
-        data["series"], font_bold_path, max_w=460, max_h=max_series_h
-    )
-    card_y1 = current_y + 12
-    card_y2 = card_y1 + box_h
-    draw.rounded_rectangle([(card_x1, card_y1), (card_x2, card_y2)], radius=15, fill=(15, 23, 42, 230), outline=(255, 255, 255, 20), width=1)
-    s_y = card_y1 + 13 + lh // 2
-    for line in wrapped_series:
-        draw_teaser_text_with_shadow(draw, line, 328, s_y, f_series_adapt, text_color=(56, 189, 248))
-        s_y += lh
-    draw_options_standard(draw, data["options"], card_y2 + 16, f_options, fill_color=(15, 23, 42, 200), outline_color=(255, 255, 255, 15))
+    def _box(d, x1, y1, x2, y2):
+        d.rounded_rectangle([(x1, y1), (x2, y2)], radius=15, fill=(15, 23, 42, 230), outline=(255, 255, 255, 25), width=1)
+    _draw_styled_layout_core(draw, data, fonts, title_text="Challenge of the Day", title_color=(255, 255, 255), q_color=(229, 231, 235), series_color=(56, 189, 248), draw_card_box_fn=_box, opt_fill=(15, 23, 42, 200), opt_outline=(255, 255, 255, 20))
 
 LAYOUTS = [
     draw_layout_1, draw_layout_2, draw_layout_3, draw_layout_4, draw_layout_5,
@@ -839,15 +762,26 @@ def generate_brainteaser_slides(target_date, style_idx=None, bg_idx=None, slot=1
     
     print(f"  > Selected Style Layout: {selected_layout_idx + 1}/10, Background: {selected_bg_idx + 1}/10")
     
-    # 2. Render Showcase Styled Card (920x1060)
-    from core.teaser_card_engine import render_showcase_card
-    styled_img = render_showcase_card(
-        data,
-        w=920,
-        h=1060,
-        font_bold_path=font_bold_path,
-        font_regular_path=font_regular_path
+    bg_img_generator = BACKGROUNDS[selected_bg_idx]
+    layout_renderer = LAYOUTS[selected_layout_idx]
+    
+    # 2. Render Previous Multi-Template Styled Card (656x656) with balanced spacing
+    styled_img = bg_img_generator(W, H)
+    styled_draw = ImageDraw.Draw(styled_img)
+    
+    fonts = (
+        ImageFont.truetype(str(font_bold_path), 40),
+        ImageFont.truetype(str(font_regular_path), 24),
+        ImageFont.truetype(str(font_bold_path), 38),
+        ImageFont.truetype(str(font_regular_path), 26),
+        ImageFont.truetype(str(font_regular_path), 14),
+        ImageFont.truetype(str(font_regular_path), 15)
     )
+    
+    layout_renderer(styled_draw, data, fonts)
+    
+    f_watermark = ImageFont.truetype(str(font_regular_path), 14)
+    draw_teaser_text_with_shadow(styled_draw, "pulse-vector", W / 2, 620, f_watermark, shadow_color=None, text_color=(255, 255, 255, 140))
     
     images_dir = processed_month_dir / "Brain_Teasers" / "Images"
     images_dir.mkdir(parents=True, exist_ok=True)
@@ -855,19 +789,29 @@ def generate_brainteaser_slides(target_date, style_idx=None, bg_idx=None, slot=1
     base_name = bt_path.stem
     styled_path = images_dir / f"{base_name}_styled.png"
     styled_img.convert("RGB").save(styled_path, "PNG")
-    print(f"  > Generated Showcase Styled image card (920x1060) at: {styled_path}")
+    print(f"  > Generated Rotating Multi-Template Styled card (656x656) at: {styled_path}")
     
-    # 3. Render Plain Card (920x1060)
+    # 3. Render Plain Card (656x656) with balanced spacing
     plain_path = images_dir / f"{base_name}_plain.png"
-    plain_img = render_showcase_card(
-        data,
-        w=920,
-        h=1060,
-        font_bold_path=font_bold_path,
-        font_regular_path=font_regular_path
+    plain_bg_img = bg_cyberpunk(W, H)
+    plain_draw = ImageDraw.Draw(plain_bg_img)
+    font_header = ImageFont.truetype(str(font_bold_path), 46)
+    font_sub = ImageFont.truetype(str(font_regular_path), 28)
+    font_options = ImageFont.truetype(str(font_regular_path), 30)
+    r_plain = compute_balanced_card_rhythm(
+        data, font_sub, font_bold_path, font_options, q_max_w=540, series_max_w=520
     )
-    plain_img.convert("RGB").save(plain_path, "PNG")
-    print(f"  > Generated Plain image card (920x1060) at: {plain_path}")
+    draw_teaser_text_with_shadow(plain_draw, "Daily Brain Teaser:-", W / 2, r_plain["header_y"], font_header)
+    for idx, line in enumerate(r_plain["wrapped_q"]):
+        draw_teaser_text_with_shadow(plain_draw, line, W / 2, r_plain["q_start_y"] + idx * r_plain["q_lh"], font_sub)
+    s_y = r_plain["card_y1"] + 12 + r_plain["lh"] // 2
+    for line in r_plain["wrapped_series"]:
+        draw_teaser_text_with_shadow(plain_draw, line, W / 2, s_y, r_plain["f_series_adapt"], text_color=(56, 189, 248))
+        s_y += r_plain["lh"]
+    draw_options_standard(plain_draw, data["options"], r_plain["opt_y_start"], font_options)
+    draw_teaser_text_with_shadow(plain_draw, "pulse-vector", W / 2, 625, f_watermark, shadow_color=None)
+    plain_bg_img.convert("RGB").save(plain_path, "PNG")
+    print(f"  > Generated Plain image card (656x656) at: {plain_path}")
     
     # 4. Mandatory Visual Boundaries & Layout Integrity Verification
     is_styled_ok, styled_msg = verify_brainteaser_visual_boundaries(styled_path, data)
@@ -882,6 +826,18 @@ def generate_brainteaser_slides(target_date, style_idx=None, bg_idx=None, slot=1
         generate_brainteaser_thumbnail(target_date, slot=slot_num)
     except Exception as th_err:
         logging.warning(f"  > Warning generating teaser thumbnail: {th_err}")
+
+
+def _paste_rounded_card(canvas: Image.Image, card_img: Image.Image, card_x: int, card_y: int, radius: int = 24) -> None:
+    """Pastes a puzzle card with rounded-corner clipping and a crisp glowing cyan outline."""
+    cw, ch = card_img.size
+    mask = Image.new("L", (cw, ch), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([(0, 0), (cw, ch)], radius=radius, fill=255)
+    canvas.paste(card_img, (card_x, card_y), mask)
+    ImageDraw.Draw(canvas).rounded_rectangle(
+        [(card_x - 2, card_y - 2), (card_x + cw + 2, card_y + ch + 2)],
+        radius=radius + 2, outline=(56, 189, 248, 175), width=3
+    )
 
 
 def generate_brainteaser_thumbnail(target_date, slot=1) -> pathlib.Path:
@@ -940,41 +896,38 @@ def generate_brainteaser_thumbnail(target_date, slot=1) -> pathlib.Path:
     draw = ImageDraw.Draw(canvas)
     
     if card_h > 800:
-        # Modern 920x1060 Showcase Card Thumbnail Layout
+        # Optional 920x1060 Card Thumbnail Layout
         card_x = (W_canvas - card_w) // 2
         card_y = 310
         canvas.paste(card_img, (card_x, card_y), card_img)
         
-        # Top Curiosity Pill & Hero Hook (Y: 90-270)
         badge_y = 90
         draw.rounded_rectangle([(W_canvas/2 - 280, badge_y), (W_canvas/2 + 280, badge_y + 48)], radius=24, fill=(239, 68, 68, 220), outline=(255, 255, 255, 60), width=2)
-        draw_text_with_shadow_helper(draw, "⚡ IQ SPEED TEST", W_canvas/2, badge_y + 24, f_badge, text_color=(255, 255, 255, 255))
+        draw_text_with_shadow_helper(draw, "IQ SPEED TEST", W_canvas/2, badge_y + 24, f_badge, text_color=(255, 255, 255, 255))
         
         draw_text_with_shadow_helper(draw, top_hook, W_canvas/2, 175, f_hero, text_color=(251, 191, 36, 255))
         draw_text_with_shadow_helper(draw, sub_hook, W_canvas/2, 245, f_sub, text_color=(229, 231, 235, 255))
         
-        # Bottom Urgency Pill (Y: 1460-1520)
         bot_y = 1460
         draw.rounded_rectangle([(W_canvas/2 - 240, bot_y), (W_canvas/2 + 240, bot_y + 60)], radius=30, fill=(15, 23, 42, 230), outline=(56, 189, 248, 160), width=2)
-        draw_text_with_shadow_helper(draw, "⏱️ 8 SECONDS TIMER", W_canvas/2, bot_y + 30, f_sub, text_color=(56, 189, 248, 255))
+        draw_text_with_shadow_helper(draw, "8 SECONDS TIMER", W_canvas/2, bot_y + 30, f_sub, text_color=(56, 189, 248, 255))
     else:
-        # Legacy 656x656 Card Thumbnail Layout
+        # Restored 656x656 Multi-Template Card Thumbnail Layout (balanced spacing, zero emoji tofu)
         card_x = (W_canvas - 656) // 2
-        card_y = (H_canvas - 656) // 2
-        canvas.paste(card_img, (card_x, card_y), card_img)
+        card_y = 585
+        _paste_rounded_card(canvas, card_img, card_x, card_y, radius=24)
         
-        # Top Curiosity Pill & Hero Hook
-        badge_y = 380
-        draw.rounded_rectangle([(W_canvas/2 - 280, badge_y), (W_canvas/2 + 280, badge_y + 54)], radius=27, fill=(239, 68, 68, 220), outline=(255, 255, 255, 60), width=2)
-        draw_text_with_shadow_helper(draw, "⚡ IQ SPEED TEST", W_canvas/2, badge_y + 27, f_badge, text_color=(255, 255, 255, 255))
+        badge_y = 335
+        draw.rounded_rectangle([(W_canvas/2 - 240, badge_y), (W_canvas/2 + 240, badge_y + 52)], radius=26, fill=(239, 68, 68, 225), outline=(255, 255, 255, 65), width=2)
+        draw_text_with_shadow_helper(draw, "IQ SPEED TEST", W_canvas/2, badge_y + 26, f_badge, text_color=(255, 255, 255, 255))
         
-        draw_text_with_shadow_helper(draw, top_hook, W_canvas/2, 480, f_hero, text_color=(251, 191, 36, 255))
-        draw_text_with_shadow_helper(draw, sub_hook, W_canvas/2, 560, f_sub, text_color=(229, 231, 235, 255))
+        draw_text_with_shadow_helper(draw, top_hook, W_canvas/2, 445, f_hero, text_color=(251, 191, 36, 255))
+        draw_text_with_shadow_helper(draw, sub_hook, W_canvas/2, 518, f_sub, text_color=(229, 231, 235, 255))
         
-        # Bottom Urgency Pill
-        bot_y = 1460
-        draw.rounded_rectangle([(W_canvas/2 - 240, bot_y), (W_canvas/2 + 240, bot_y + 60)], radius=30, fill=(15, 23, 42, 230), outline=(56, 189, 248, 160), width=2)
-        draw_text_with_shadow_helper(draw, "⏱️ 8 SECONDS TIMER", W_canvas/2, bot_y + 30, f_sub, text_color=(56, 189, 248, 255))
+        # Balanced bottom pill (Y=1320, 79px below card bottom)
+        bot_y = 1320
+        draw.rounded_rectangle([(W_canvas/2 - 230, bot_y), (W_canvas/2 + 230, bot_y + 58)], radius=29, fill=(15, 23, 42, 230), outline=(56, 189, 248, 160), width=2)
+        draw_text_with_shadow_helper(draw, "8 SECONDS TIMER", W_canvas/2, bot_y + 29, f_sub, text_color=(56, 189, 248, 255))
     
     canvas.convert("RGB").save(thumb_path, "PNG")
     print(f"  > Generated High-Contrast Thumbnail at: {thumb_path}")
@@ -1101,15 +1054,14 @@ def generate_brainteaser_video(target_date, slot=1):
             draw = ImageDraw.Draw(frame_img)
 
             if card_h > 800:
-                # Modern 920x1060 Showcase Card Layout
                 card_x, card_y = (W_canvas - card_w) // 2, 310
                 badge_y, sub_y, cx, cy, ring_r, prompt_y, kara_y = 140, 205, W_canvas // 2, 1490, 55, 1590, 1400
+                frame_img.paste(card_img, (card_x, card_y), card_img)
             else:
-                # Legacy 656x656 Card Layout
-                card_x, card_y = (W_canvas - 656) // 2, (H_canvas - 656) // 2
-                badge_y, sub_y, cx, cy, ring_r, prompt_y, kara_y = 450, 530, W_canvas // 2, 1480, 65, 1610, 1350
-
-            frame_img.paste(card_img, (card_x, card_y), card_img)
+                # Restored 656x656 Card Layout with balanced proportional spacing (Y: 565..1221)
+                card_x, card_y = (W_canvas - 656) // 2, 565
+                badge_y, sub_y, cx, cy, ring_r, prompt_y, kara_y = 415, 485, W_canvas // 2, 1405, 60, 1515, 1280
+                _paste_rounded_card(frame_img, card_img, card_x, card_y, radius=24)
             draw_text_with_shadow_helper(draw, hook_data["badge"], W_canvas/2, badge_y, font_title, text_color=(251, 191, 36))
             draw_text_with_shadow_helper(draw, hook_data["subtitle"], W_canvas/2, sub_y, font_subtitle, text_color=(229, 231, 235))
             if card_h > 800:

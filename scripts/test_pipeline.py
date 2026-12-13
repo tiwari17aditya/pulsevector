@@ -787,24 +787,36 @@ class TestImageAndVideoUtils(unittest.TestCase):
             self.assertEqual(card.size, (920, 1060))
             self.assertEqual(card.mode, "RGBA")
 
-    def test_create_teaser_styled_image_showcase_resolution_and_bounds(self):
-        """Verifies create_teaser_styled_image creates a 920x1060 showcase card and passes boundary checks."""
+    def test_create_teaser_styled_image_restored_templates_resolution_and_bounds(self):
+        """Verifies create_teaser_styled_image renders the restored rotating 656x656 format and passes bounds."""
+        import brainteaser_pipeline
         with tempfile.TemporaryDirectory() as tmp_dir:
-            out_path = pathlib.Path(tmp_dir) / "test_showcase_styled.png"
+            out_path = pathlib.Path(tmp_dir) / "test_restored_styled.png"
             font_reg, font_bold = ensure_fonts(pathlib.Path("pulse_archive"))
             sample_data = {
+                "date": "13 December 2026",
                 "archetype": "formula",
-                "question_header": "Solve the equation:",
-                "series": "10 - 3 × 2 + 1 = ?",
-                "options": ["A. 5", "B. 15", "C. 7", "D. 9"],
+                "question_header": "Evaluate following standard order of operations:-",
+                "series": "8 + 12 ÷ 4 × 3 - 2 = ?",
+                "options": ["a. 7", "b. 15", "c. 17", "d. 25"],
             }
             res = create_teaser_styled_image(sample_data, font_bold, font_bold, font_reg, out_path)
             self.assertTrue(res)
             self.assertTrue(out_path.exists())
             with Image.open(out_path) as im:
-                self.assertEqual(im.size, (920, 1060))
+                self.assertEqual(im.size, (656, 656))
             is_valid, report = verify_brainteaser_visual_boundaries(out_path, sample_data)
             self.assertTrue(is_valid, f"Boundary check failed: {report}")
+
+            # Verify balanced vertical rhythm stays between comfortable min & max bounds
+            f_sub = ImageFont.truetype(str(font_reg), 24)
+            f_opt = ImageFont.truetype(str(font_reg), 26)
+            rhythm = brainteaser_pipeline.compute_balanced_card_rhythm(sample_data, f_sub, font_bold, f_opt)
+            self.assertGreaterEqual(rhythm["header_y"], 70)
+            self.assertLessEqual(rhythm["opt_y_start"] + 134, 585)
+            gap_q_box = rhythm["card_y1"] - (rhythm["q_start_y"] + len(rhythm["wrapped_q"]) * rhythm["q_lh"] - rhythm["q_lh"] // 2)
+            self.assertGreaterEqual(gap_q_box, 14)
+            self.assertLessEqual(gap_q_box, 42)
 
     def test_verify_brainteaser_visual_boundaries_resolutions(self):
         """Verifies boundary verification for 920x1060, 656x656, and invalid resolutions."""

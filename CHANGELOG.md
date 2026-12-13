@@ -5,6 +5,15 @@ All notable changes to the Pulse Vector project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.19.0] - 2026-12-13 (v2.19.0-dev)
+
+### Restored & Improved
+- **Restored Rotating Multi-Template Brain Teaser Format with Balanced Typography Rhythm (`v2.19.0-dev`)**:
+  - Restored the 10-layout & 10-background rotating `656x656` card format (`BACKGROUNDS` + `LAYOUTS` 1..10) across `generate_brainteaser_slides()` (`src/brainteaser_pipeline.py`) and `create_teaser_styled_image()` (`src/core/image_utils.py`).
+  - Added `compute_balanced_card_rhythm()` + `_draw_styled_layout_core()` to distribute vertical gaps proportionally (`20–36px` header-to-question, `18–32px` question-to-card, `22–38px` card-to-options) inside the `[56..584]` card bounds, eliminating large empty voids at the bottom while preventing cramped text overlaps.
+  - Preserved all modern engagement & formatting standards: circular option letter badges (`A`..`D` via `_draw_option_letter_circle()` with zero square brackets), adaptive bounds clamping, zero glyph tofu (removed missing emoji glyphs in `generate_brainteaser_thumbnail()`), dynamic `<52`-char titles, frame-0 countdown SFX, post-countdown `"TIME'S UP! COMMENT A/B/C/D"` CTA, and rounded-corner card masking (`_paste_rounded_card()`) with balanced `1080x1920` video/thumbnail vertical alignment.
+  - Expanded test coverage (`test_create_teaser_styled_image_restored_templates_resolution_and_bounds`); all **117 automated tests** PASS (`85.69s`), with rendered card, thumbnail, and Shorts video samples verified visually.
+
 ## [2.18.0] - 2026-12-05 (v2.18.0-dev)
 
 ### Added & Fixed

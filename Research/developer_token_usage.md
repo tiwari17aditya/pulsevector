@@ -405,6 +405,12 @@ This document tracks the input and output token consumption for each developer c
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Turn 1** | 00:50 | Exam-Grade Factual Notes, Shorthand Condensation & Zero-Overflow Readable Slides (`v2.18.0-dev`) | 56,000 | 5,200 | 61,200 | Branched `v2.18.0-dev` from `origin/main` (keeping `main` unmerged per user policy). Fixed root causes of generic roundup summaries & horizontal/vertical slide overflow: upgraded RSS retrieval to multi-pillar primary topic feeds filtering aggregator noise with always-on Google Search grounding (`genai_utils.py`), transformed prompts to concise 10–16 word exam flash-notes (`.agent/pulse_prompts.md`), built `condense_exam_note()` & anti-fluff detector (`content_parser.py`) + TTS speech expansion & 1:1 `page_chunks` sync (`tts_utils.py`), fixed `inline_tag` Line-1 width clipping, enforced strict safe margins & `>=30pt`/`>=28pt` readability floors with `paginate_points_for_slides()` (`image_utils.py`); expanded tests to 117 (all 117 PASS in 40.89s); verified preview slides visually; pushed exclusively to `origin/v2.18.0-dev`. |
 
+## 📊 Interaction Token Log (December 13, 2026)
+
+| Turn ID | Timestamp | Topic / User Request | Est. Input Tokens | Est. Output Tokens | Total Tokens | Notes / Status |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Turn 1** | 14:35 | Restore Multi-Template Brain Teaser Format & Balanced Text Spacing (`v2.19.0-dev`) | 54,000 | 4,900 | 58,900 | Branched `v2.19.0-dev` from `origin/main` (strictly keeping `main` untouched). Reverted styled Brain Teasers back to the 10-layout & 10-background rotating `656x656` card system in `src/brainteaser_pipeline.py` and `src/core/image_utils.py`; built `compute_balanced_card_rhythm()` & `_draw_styled_layout_core()` eliminating oversized empty voids and cramped text gaps; added `_draw_option_letter_circle()` (A..D circular badges), `_paste_rounded_card()`, and tofu-free thumbnail/video vertical alignment; updated tests (117/117 PASS in 85.69s); rendered & visually inspected multi-layout cards, thumbnail, and 13 Dec 2026 Shorts `.mp4` sample; pushed exclusively to `origin/v2.19.0-dev`. |
+
 *Note: Token counts are estimated based on context window load (included libraries, workspace codebase context, active logs, and previous turns history).*
 
 
