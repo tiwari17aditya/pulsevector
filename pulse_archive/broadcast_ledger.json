@@ -779,6 +779,20 @@
         "title": "Daily Brain Teaser: December 14, 2026  🧠",
         "video_url": ""
       }
+    },
+    "daily": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-14T17:46:35.038966+00:00",
+        "title": "🔥 Supreme Court strikes down Sec 6A of #Shorts",
+        "video_url": "https://youtu.be/rklnLYIo4tM"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-14T17:46:37.241644+00:00",
+        "title": "🔥 Supreme Court strikes down Sec 6A of #Shorts",
+        "video_url": "https://youtu.be/rklnLYIo4tM"
+      }
     }
   }
 }
