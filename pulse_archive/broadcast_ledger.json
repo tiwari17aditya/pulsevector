@@ -837,6 +837,20 @@
         "title": "Daily Brain Teaser: December 16, 2026  🧠",
         "video_url": ""
       }
+    },
+    "daily": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-15T21:56:05.329840+00:00",
+        "title": "🔥 [Govt] Parliament passes Bill increasing #Shorts",
+        "video_url": "https://youtu.be/keR7V3pdxuU"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-15T21:56:08.186133+00:00",
+        "title": "🔥 [Govt] Parliament passes Bill increasing #Shorts",
+        "video_url": "https://youtu.be/keR7V3pdxuU"
+      }
     }
   }
 }
