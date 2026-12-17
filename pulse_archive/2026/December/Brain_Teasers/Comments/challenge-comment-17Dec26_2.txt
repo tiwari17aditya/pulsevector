@@ -1,0 +1,11 @@
+🧠 Daily Brain Teaser Challenge (17 December 2026)!
+
+Cast your vote:
+  [A] Move one stick from 6 to make it 0 (0 + 4 = 4)
+  [B] Move one stick from 6 to make it 5 (5 + 4 != 4, incorrect)
+  [C] Move one stick from plus to make it minus (8 - 4 = 4)
+  [D] Move one stick from 6 to make it 8 (8 - 4 = 4)
+
+Can you solve it before time runs out? Drop your answer and reasoning in the comments below! 👇
+
+⏳ The verified step-by-step solution will be pinned right here in 24 hours. Turn on notifications so you don't miss it! 🔔
