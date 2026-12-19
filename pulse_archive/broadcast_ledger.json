@@ -959,6 +959,20 @@
         "title": "Daily Brain Teaser: December 19, 2026  🧠",
         "video_url": ""
       }
+    },
+    "daily": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-19T08:12:47.497242+00:00",
+        "title": "🔥 Cabinet clears Delimitation Bills to add #Shorts",
+        "video_url": "https://youtu.be/5bWsmcGjuNc"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-19T08:12:49.153223+00:00",
+        "title": "🔥 Cabinet clears Delimitation Bills to add #Shorts",
+        "video_url": "https://youtu.be/5bWsmcGjuNc"
+      }
     }
   }
 }
