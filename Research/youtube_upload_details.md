@@ -246,3 +246,4 @@ This log tracks all uploaded videos, their metadata, category, related video set
 | 2026-12-18 14:17 IST | 🔥 India Test Victory #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | new_video_id_101 |
 | 2026-12-19 13:42 IST | 🔥 Cabinet clears Delimitation Bills to add #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | 5bWsmcGjuNc |
 | 2026-12-19 13:59 IST | 🔥 India Test Victory #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | new_video_id_101 |
+| 2026-12-20 06:28 IST | Weekly Current Affairs Masterclass (14 Dec - 20 Dec 2026) | Full Revision | Education (27) | Weekly Masterclass | Linked to Playlist | Interactive Comment Posted | NfKqYQaFMbA |
