@@ -1009,6 +1009,20 @@
         "title": "Daily Brain Teaser: December 20, 2026  🧠",
         "video_url": ""
       }
+    },
+    "daily": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-20T08:31:22.501270+00:00",
+        "title": "🔥 Lok Sabha passes bill raising Supreme #Shorts",
+        "video_url": "https://youtu.be/ujfCK_lDZ7U"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-20T08:31:24.814944+00:00",
+        "title": "🔥 Lok Sabha passes bill raising Supreme #Shorts",
+        "video_url": "https://youtu.be/ujfCK_lDZ7U"
+      }
     }
   }
 }
