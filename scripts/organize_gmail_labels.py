@@ -9,11 +9,12 @@ Pulse Vector - Gmail Rules & Label Automation Engine
 
 import os
 import sys
+import re
+import argparse
 import pathlib
 import imaplib
 import email
 from email.header import decode_header
-import xml.etree.ElementTree as ET
 import xml.sax.saxutils
 from datetime import datetime, timezone
 import dotenv
@@ -21,13 +22,54 @@ import dotenv
 ROOT_DIR = pathlib.Path(__file__).resolve().parent.parent
 dotenv.load_dotenv(ROOT_DIR / ".env")
 
-LABELS_TO_CREATE = [
-    "Pulse Vector",
+LEAF_LABELS = [
     "Pulse Vector/Weekly Reports",
     "Pulse Vector/Monthly Reports",
     "Pulse Vector/Alerts",
-    "Pulse Vector/GitHub Actions"
+    "Pulse Vector/GitHub Actions",
+    "Pulse Vector/YouTube & Cloud",
+    "Pulse Vector/General",
 ]
+
+LABELS_TO_CREATE = ["Pulse Vector"] + LEAF_LABELS
+
+ALERT_KEYWORDS = ("secret", "security", "failed", "failure", "error", "alert", "vulnerability", "critical", "quota")
+
+
+def classify_email_single_label(subject: str, sender: str = "") -> str:
+    """
+    Mutually-exclusive single-folder classifier under 'Pulse Vector/'.
+    Returns exactly ONE leaf label string, or '' if unrelated.
+    Priority order avoids multi-label overlap:
+    Alerts -> Weekly -> Monthly -> GitHub Actions -> YouTube & Cloud -> General.
+    """
+    sub_l = (subject or "").lower()
+    frm_l = (sender or "").lower()
+    is_pv_context = (
+        "pulse vector" in sub_l
+        or "pulsevector" in sub_l
+        or "pulse-vector" in sub_l
+        or "@pulse_vector" in sub_l
+        or "pulsevector" in frm_l
+    )
+    if not is_pv_context:
+        return ""
+
+    if "weekly executive report" in sub_l or "weekly report" in sub_l:
+        return "Pulse Vector/Weekly Reports"
+    if "monthly executive report" in sub_l or "monthly report" in sub_l:
+        return "Pulse Vector/Monthly Reports"
+    is_alert = (
+        "support@github.com" in frm_l
+        or any(k in sub_l for k in ALERT_KEYWORDS)
+    )
+    if is_alert and ("pulsevector" in sub_l or "pulse vector" in sub_l or "github.com" in frm_l):
+        return "Pulse Vector/Alerts"
+    if "github.com" in frm_l or "tiwari17aditya/pulsevector" in sub_l or "workflow" in sub_l or "actions" in sub_l:
+        return "Pulse Vector/GitHub Actions"
+    if any(dom in frm_l for dom in ("youtube.com", "google.com", "supabase.io", "supabase.com")):
+        return "Pulse Vector/YouTube & Cloud"
+    return "Pulse Vector/General"
 
 def clean_header(val):
     if not val:
@@ -69,29 +111,26 @@ def ensure_labels(m: imaplib.IMAP4_SSL):
             print(f"  ℹ️ Label already exists: '{label}'", flush=True)
     return created
 
-def organize_existing_emails(m: imaplib.IMAP4_SSL):
-    print("\nScanning All Mail to label existing emails...", flush=True)
-    m.select('"[Gmail]/All Mail"', readonly=False)
+def organize_existing_emails(m: imaplib.IMAP4_SSL, dry_run: bool = False):
+    print("\nScanning All Mail to enforce single-folder Skip-Inbox hygiene...", flush=True)
+    m.select('"[Gmail]/All Mail"', readonly=dry_run)
 
     queries = [
         ('reports', 'SUBJECT "Pulse Vector"'),
         ('github', 'SUBJECT "pulsevector"'),
+        ('repo_dash', 'SUBJECT "pulse-vector"'),
+        ('handle', 'TEXT "@Pulse_vector"'),
     ]
 
     all_ids = set()
-    for qname, qval in queries:
+    for _, qval in queries:
         res, data = m.search(None, qval)
         if res == 'OK' and data[0]:
             for mid in data[0].split():
                 all_ids.add(mid)
 
-    print(f"Found {len(all_ids)} relevant emails to review and label.", flush=True)
-    labeled_counts = {
-        "weekly": 0,
-        "monthly": 0,
-        "other_pv": 0,
-        "github": 0
-    }
+    print(f"Found {len(all_ids)} matching emails across All Mail.", flush=True)
+    labeled_counts = {lbl: 0 for lbl in LEAF_LABELS}
 
     for mid in sorted(list(all_ids), key=lambda x: int(x), reverse=True):
         res, msg_data = m.fetch(mid, '(X-GM-LABELS RFC822.HEADER)')
@@ -99,64 +138,51 @@ def organize_existing_emails(m: imaplib.IMAP4_SSL):
             continue
 
         raw_header = b""
-        labels_str = ""
         for item in msg_data:
-            if isinstance(item, tuple):
-                if b'X-GM-LABELS' in item[0]:
-                    labels_str = item[0].decode('utf-8', errors='replace')
-                if len(item) > 1 and isinstance(item[1], bytes):
-                    raw_header = item[1]
+            if isinstance(item, tuple) and len(item) > 1 and isinstance(item[1], bytes):
+                raw_header = item[1]
 
         msg = email.message_from_bytes(raw_header)
         subject = clean_header(msg.get("Subject", ""))
-        sub_lower = subject.lower()
+        sender = clean_header(msg.get("From", ""))
 
-        labels_to_add = []
-        cat = ""
+        target_label = classify_email_single_label(subject, sender)
+        if not target_label:
+            continue
 
-        if "weekly executive report" in sub_lower or "weekly report" in sub_lower:
-            labels_to_add = ['"Pulse Vector"', '"Pulse Vector/Weekly Reports"']
-            cat = "weekly"
-        elif "monthly executive report" in sub_lower or "monthly report" in sub_lower:
-            labels_to_add = ['"Pulse Vector"', '"Pulse Vector/Monthly Reports"']
-            cat = "monthly"
-        elif "pulse vector" in sub_lower:
-            labels_to_add = ['"Pulse Vector"']
-            cat = "other_pv"
-        elif "pulsevector" in sub_lower:
-            labels_to_add = ['"Pulse Vector"', '"Pulse Vector/GitHub Actions"', '"Pulse Vector/Alerts"']
-            cat = "github"
+        labeled_counts[target_label] += 1
+        if dry_run:
+            print(f"  [DRY-RUN] {subject[:55]} -> ONLY '{target_label}' (Skip Inbox)", flush=True)
+            continue
 
-        if labels_to_add:
-            label_arg = f"({' '.join(labels_to_add)})"
-            try:
-                store_res, store_data = m.store(mid, '+X-GM-LABELS', label_arg)
-                # Remove from inbox for hygiene (Archive it)
-                m.store(mid, '-X-GM-LABELS', '(\\Inbox)')
-                # Mark as not important
-                m.store(mid, '-X-GM-LABELS', '(\\Important)')
-                if store_res == 'OK':
-                    labeled_counts[cat] += 1
-                    print(f"  🏷️ Labeled, Archived & Unmarked Important [{cat.upper()}]: {subject[:55]}... -> {', '.join(labels_to_add)}", flush=True)
-            except Exception as e:
-                print(f"  ❌ Error labeling msg {mid}: {e}", flush=True)
+        try:
+            # Strip root 'Pulse Vector', all sibling leaf labels, Inbox, and Important so it lives in ONE folder only
+            to_remove = [f'"{lbl}"' for lbl in LABELS_TO_CREATE if lbl != target_label] + ['(\\Inbox)', '(\\Important)']
+            m.store(mid, '-X-GM-LABELS', f"({' '.join(to_remove)})")
+            store_res, _ = m.store(mid, '+X-GM-LABELS', f'("{target_label}")')
+            if store_res == 'OK':
+                print(f"  🏷️ Single-Folder + Skip Inbox [{target_label}]: {subject[:55]}", flush=True)
+        except Exception as e:
+            print(f"  ❌ Error updating msg {mid}: {e}", flush=True)
 
-    print("\nSummary of Applied Labels:")
-    for k, v in labeled_counts.items():
-        print(f"  • {k}: {v} email(s) labeled")
+    print("\nSummary of Single-Folder Assignments:")
+    for lbl, cnt in labeled_counts.items():
+        print(f"  • {lbl}: {cnt} email(s)")
+
 
 def generate_gmail_filters_xml(output_path: pathlib.Path):
     """
-    Generates standard Gmail Filter XML file ready for 1-click import into Gmail.
+    Generates mutually-exclusive Gmail Filter XML (single leaf label per email,
+    Skip Inbox, Never Mark Important, Never Spam).
     """
-    print(f"\nGenerating Gmail Filters XML: {output_path.name}...", flush=True)
+    print(f"\nGenerating Mutually-Exclusive Gmail Filters XML: {output_path.name}...", flush=True)
 
     rules = [
         {
             "id": "pv_weekly_report",
-            "name": "Pulse Vector Weekly Executive Reports",
+            "name": "Pulse Vector - 1. Weekly Reports (Single Dir, Skip Inbox)",
             "criteria": {
-                "subject": "[Pulse Vector] Weekly Executive Report"
+                "hasTheWord": 'subject:("[Pulse Vector] Weekly Executive Report")'
             },
             "actions": {
                 "label": "Pulse Vector/Weekly Reports",
@@ -167,9 +193,9 @@ def generate_gmail_filters_xml(output_path: pathlib.Path):
         },
         {
             "id": "pv_monthly_report",
-            "name": "Pulse Vector Monthly Executive Reports",
+            "name": "Pulse Vector - 2. Monthly Reports (Single Dir, Skip Inbox)",
             "criteria": {
-                "subject": "[Pulse Vector] Monthly Executive Report"
+                "hasTheWord": 'subject:("[Pulse Vector] Monthly Executive Report")'
             },
             "actions": {
                 "label": "Pulse Vector/Monthly Reports",
@@ -179,13 +205,13 @@ def generate_gmail_filters_xml(output_path: pathlib.Path):
             }
         },
         {
-            "id": "pv_general_reports",
-            "name": "All Pulse Vector General Reports and Logs",
+            "id": "pv_security_alerts",
+            "name": "Pulse Vector - 3. Alerts & Failures (Single Dir, Skip Inbox)",
             "criteria": {
-                "subject": "[Pulse Vector]"
+                "hasTheWord": '(from:support@github.com OR subject:("[tiwari17aditya/pulsevector]" OR "[Pulse Vector]")) subject:(secret OR security OR failed OR failure OR error OR alert OR vulnerability OR quota) -"Weekly Executive Report" -"Monthly Executive Report"'
             },
             "actions": {
-                "label": "Pulse Vector",
+                "label": "Pulse Vector/Alerts",
                 "shouldArchive": "true",
                 "shouldNeverMarkAsImportant": "true",
                 "shouldNeverSpam": "true"
@@ -193,10 +219,9 @@ def generate_gmail_filters_xml(output_path: pathlib.Path):
         },
         {
             "id": "pv_github_actions",
-            "name": "Pulse Vector GitHub Actions Notifications",
+            "name": "Pulse Vector - 4. GitHub Actions Routine (Single Dir, Skip Inbox)",
             "criteria": {
-                "from": "notifications@github.com",
-                "hasTheWord": "pulsevector"
+                "hasTheWord": '(from:notifications@github.com OR subject:"[tiwari17aditya/pulsevector]") ("pulsevector" OR "tiwari17aditya/pulsevector") -from:support@github.com -subject:(secret OR security OR failed OR failure OR error OR alert OR vulnerability OR quota)'
             },
             "actions": {
                 "label": "Pulse Vector/GitHub Actions",
@@ -206,13 +231,26 @@ def generate_gmail_filters_xml(output_path: pathlib.Path):
             }
         },
         {
-            "id": "pv_security_alerts",
-            "name": "Pulse Vector Security and Pipeline Alerts",
+            "id": "pv_platform_notices",
+            "name": "Pulse Vector - 5. YouTube & Cloud Notices (Single Dir, Skip Inbox)",
             "criteria": {
-                "subject": "[tiwari17aditya/pulsevector]"
+                "hasTheWord": '(from:youtube.com OR from:google.com OR from:supabase.io OR from:supabase.com) ("Pulse Vector" OR "@Pulse_vector" OR "pulsevector") -subject:"[Pulse Vector]"'
             },
             "actions": {
-                "label": "Pulse Vector/Alerts",
+                "label": "Pulse Vector/YouTube & Cloud",
+                "shouldArchive": "true",
+                "shouldNeverMarkAsImportant": "true",
+                "shouldNeverSpam": "true"
+            }
+        },
+        {
+            "id": "pv_general_reports",
+            "name": "Pulse Vector - 6. General Reports & Logs (Single Dir, Skip Inbox)",
+            "criteria": {
+                "hasTheWord": 'subject:"[Pulse Vector]" -"Weekly Executive Report" -"Monthly Executive Report" -secret -security -failed -failure -error -alert -vulnerability -quota'
+            },
+            "actions": {
+                "label": "Pulse Vector/General",
                 "shouldArchive": "true",
                 "shouldNeverMarkAsImportant": "true",
                 "shouldNeverSpam": "true"
@@ -252,30 +290,42 @@ def generate_gmail_filters_xml(output_path: pathlib.Path):
     print(f"✅ Created Gmail Filter XML at: {output_path.resolve()}", flush=True)
 
 def main():
+    parser = argparse.ArgumentParser(description="Pulse Vector Gmail single-folder rule & label organizer")
+    parser.add_argument("--dry-run", action="store_true", help="Preview label assignments without modifying mailbox")
+    parser.add_argument("--xml-only", action="store_true", help="Regenerate pulse_vector_gmail_filters.xml without IMAP login")
+    args = parser.parse_args()
+
+    xml_path = ROOT_DIR / "pulse_vector_gmail_filters.xml"
+    generate_gmail_filters_xml(xml_path)
+    if args.xml_only:
+        return
+
     user = os.getenv("SMTP_USER")
     pwd = os.getenv("SMTP_APP_PASSWORD")
     if not user or not pwd:
-        print("ERROR: SMTP_USER or SMTP_APP_PASSWORD not configured.", flush=True)
+        print("ERROR: SMTP_USER or SMTP_APP_PASSWORD not configured in .env.", flush=True)
         sys.exit(1)
 
     print(f"Connecting to imap.gmail.com as {user}...", flush=True)
-    m = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=20)
-    m.login(user, pwd)
+    try:
+        m = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=20)
+        m.login(user, pwd)
+    except imaplib.IMAP4.error as auth_err:
+        print(
+            f"❌ Gmail IMAP Authentication failed ({auth_err}). "
+            "Your local .env SMTP_APP_PASSWORD appears expired or revoked. "
+            "Update SMTP_APP_PASSWORD in .env from Google Account -> Security -> App Passwords and re-run.",
+            flush=True,
+        )
+        sys.exit(1)
     print("IMAP Authentication successful!\n", flush=True)
 
-    # Step 1: Ensure hierarchical labels exist
-    ensure_labels(m)
-
-    # Step 2: Organize all existing emails
-    organize_existing_emails(m)
-
+    if not args.dry_run:
+        ensure_labels(m)
+    organize_existing_emails(m, dry_run=args.dry_run)
     m.logout()
 
-    # Step 3: Generate XML Filter file in root directory pulse-vector
-    xml_path = ROOT_DIR / "pulse_vector_gmail_filters.xml"
-    generate_gmail_filters_xml(xml_path)
-
-    print("\n🎉 ALL GMAIL RULES & LABELS APPLIED SUCCESSFULLY!")
+    print("\n🎉 ALL GMAIL RULES & SINGLE-FOLDER LABELS APPLIED SUCCESSFULLY!")
 
 if __name__ == "__main__":
     main()

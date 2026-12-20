@@ -2280,6 +2280,63 @@ class TestBroadcastDeduplicationLedger(unittest.TestCase):
                 mock_playlist.assert_called_once_with(mock_yt, "new_video_id_101", "Daily Current Affairs - ( Oct to Dec )- 2026")
 
 
+class TestGmailFilterHygiene(unittest.TestCase):
+    def test_gmail_filter_xml_valid_and_mutually_exclusive(self):
+        """Verifies pulse_vector_gmail_filters.xml is well-formed, Skip-Inbox, and avoids multi-folder overlap."""
+        import xml.etree.ElementTree as ET
+        xml_path = ROOT_DIR / "pulse_vector_gmail_filters.xml"
+        self.assertTrue(xml_path.exists())
+        tree = ET.parse(xml_path)
+        ns = {"atom": "http://www.w3.org/2005/Atom", "apps": "http://schemas.google.com/apps/2006"}
+        entries = tree.getroot().findall("atom:entry", ns)
+        self.assertEqual(len(entries), 6)
+        labels_seen = set()
+        for entry in entries:
+            props = {p.attrib["name"]: p.attrib["value"] for p in entry.findall("apps:property", ns)}
+            self.assertEqual(props.get("shouldArchive"), "true")
+            self.assertEqual(props.get("shouldNeverMarkAsImportant"), "true")
+            self.assertEqual(props.get("shouldNeverSpam"), "true")
+            lbl = props.get("label", "")
+            self.assertTrue(lbl.startswith("Pulse Vector/"), f"Expected leaf label only, got {lbl}")
+            self.assertNotIn(lbl, labels_seen)
+            labels_seen.add(lbl)
+            if lbl == "Pulse Vector/General":
+                self.assertIn('-"Weekly Executive Report"', props.get("hasTheWord", ""))
+                self.assertIn('-"Monthly Executive Report"', props.get("hasTheWord", ""))
+
+    def test_single_folder_email_classifier_and_no_forced_inbox(self):
+        """Verifies every email routes to strictly ONE folder and send_report_email does not force INBOX."""
+        sys.path.insert(0, str(ROOT_DIR / "scripts"))
+        from organize_gmail_labels import classify_email_single_label
+        from core.report_utils import send_report_email
+
+        cases = [
+            ("[Pulse Vector] Weekly Executive Report — 01 Dec", "addytiwari3@gmail.com", "Pulse Vector/Weekly Reports"),
+            ("[Pulse Vector] Monthly Executive Report — Nov 2026", "addytiwari3@gmail.com", "Pulse Vector/Monthly Reports"),
+            ("[tiwari17aditya/pulsevector] Possible valid secrets detected", "GitHub <support@github.com>", "Pulse Vector/Alerts"),
+            ("[tiwari17aditya/pulsevector] Run failed: Daily Workflow", "notifications@github.com", "Pulse Vector/Alerts"),
+            ("[tiwari17aditya/pulsevector] Run succeeded: Weekly", "notifications@github.com", "Pulse Vector/GitHub Actions"),
+            ("Pulse Vector creator update on @Pulse_vector", "no-reply@youtube.com", "Pulse Vector/YouTube & Cloud"),
+            ("[Pulse Vector] Manual System Test Digest", "addytiwari3@gmail.com", "Pulse Vector/General"),
+        ]
+        for subj, sender, expected in cases:
+            self.assertEqual(classify_email_single_label(subj, sender), expected)
+        self.assertEqual(classify_email_single_label("Your HDFC Bank Statement", "alerts@hdfcbank.net"), "")
+
+        with patch("smtplib.SMTP_SSL") as mock_smtp, patch("imaplib.IMAP4_SSL") as mock_imap:
+            ok, _ = send_report_email(
+                subject="[Pulse Vector] Weekly Executive Report — Test",
+                html_content="<p>ok</p>",
+                text_content="ok",
+                recipient="addytiwari3@gmail.com",
+                sender="addytiwari3@gmail.com",
+                smtp_password="dummy_app_password",
+            )
+            self.assertTrue(ok)
+            mock_smtp.assert_called_once()
+            mock_imap.assert_not_called()
+
+
 def main():
     print("==========================================================")
     print("  🧪 PULSE VECTOR AUTOMATED TEST SUITE                   ")

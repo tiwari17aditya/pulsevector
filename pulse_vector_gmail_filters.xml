@@ -2,14 +2,14 @@
 <feed xmlns='http://www.w3.org/2005/Atom' xmlns:apps='http://schemas.google.com/apps/2006'>
   <title>Pulse Vector Mail Filters</title>
   <id>tag:mail.google.com,2008:filters:</id>
-  <updated>2026-11-25T16:28:57Z</updated>
+  <updated>2026-12-20T12:24:55Z</updated>
   <entry>
     <category term='filter'></category>
-    <title>Pulse Vector Weekly Executive Reports</title>
+    <title>Pulse Vector - 1. Weekly Reports (Single Dir, Skip Inbox)</title>
     <id>tag:mail.google.com,2008:filter:pv_weekly_report</id>
-    <updated>2026-11-25T16:28:57Z</updated>
+    <updated>2026-12-20T12:24:55Z</updated>
     <content></content>
-    <apps:property name='subject' value='[Pulse Vector] Weekly Executive Report'/>
+    <apps:property name='hasTheWord' value='subject:(&quot;[Pulse Vector] Weekly Executive Report&quot;)'/>
     <apps:property name='label' value='Pulse Vector/Weekly Reports'/>
     <apps:property name='shouldArchive' value='true'/>
     <apps:property name='shouldNeverMarkAsImportant' value='true'/>
@@ -17,11 +17,11 @@
   </entry>
   <entry>
     <category term='filter'></category>
-    <title>Pulse Vector Monthly Executive Reports</title>
+    <title>Pulse Vector - 2. Monthly Reports (Single Dir, Skip Inbox)</title>
     <id>tag:mail.google.com,2008:filter:pv_monthly_report</id>
-    <updated>2026-11-25T16:28:57Z</updated>
+    <updated>2026-12-20T12:24:55Z</updated>
     <content></content>
-    <apps:property name='subject' value='[Pulse Vector] Monthly Executive Report'/>
+    <apps:property name='hasTheWord' value='subject:(&quot;[Pulse Vector] Monthly Executive Report&quot;)'/>
     <apps:property name='label' value='Pulse Vector/Monthly Reports'/>
     <apps:property name='shouldArchive' value='true'/>
     <apps:property name='shouldNeverMarkAsImportant' value='true'/>
@@ -29,24 +29,23 @@
   </entry>
   <entry>
     <category term='filter'></category>
-    <title>All Pulse Vector General Reports and Logs</title>
-    <id>tag:mail.google.com,2008:filter:pv_general_reports</id>
-    <updated>2026-11-25T16:28:57Z</updated>
+    <title>Pulse Vector - 3. Alerts &amp; Failures (Single Dir, Skip Inbox)</title>
+    <id>tag:mail.google.com,2008:filter:pv_security_alerts</id>
+    <updated>2026-12-20T12:24:55Z</updated>
     <content></content>
-    <apps:property name='subject' value='[Pulse Vector]'/>
-    <apps:property name='label' value='Pulse Vector'/>
+    <apps:property name='hasTheWord' value='(from:support@github.com OR subject:(&quot;[tiwari17aditya/pulsevector]&quot; OR &quot;[Pulse Vector]&quot;)) subject:(secret OR security OR failed OR failure OR error OR alert OR vulnerability OR quota) -&quot;Weekly Executive Report&quot; -&quot;Monthly Executive Report&quot;'/>
+    <apps:property name='label' value='Pulse Vector/Alerts'/>
     <apps:property name='shouldArchive' value='true'/>
     <apps:property name='shouldNeverMarkAsImportant' value='true'/>
     <apps:property name='shouldNeverSpam' value='true'/>
   </entry>
   <entry>
     <category term='filter'></category>
-    <title>Pulse Vector GitHub Actions Notifications</title>
+    <title>Pulse Vector - 4. GitHub Actions Routine (Single Dir, Skip Inbox)</title>
     <id>tag:mail.google.com,2008:filter:pv_github_actions</id>
-    <updated>2026-11-25T16:28:57Z</updated>
+    <updated>2026-12-20T12:24:55Z</updated>
     <content></content>
-    <apps:property name='from' value='notifications@github.com'/>
-    <apps:property name='hasTheWord' value='pulsevector'/>
+    <apps:property name='hasTheWord' value='(from:notifications@github.com OR subject:&quot;[tiwari17aditya/pulsevector]&quot;) (&quot;pulsevector&quot; OR &quot;tiwari17aditya/pulsevector&quot;) -from:support@github.com -subject:(secret OR security OR failed OR failure OR error OR alert OR vulnerability OR quota)'/>
     <apps:property name='label' value='Pulse Vector/GitHub Actions'/>
     <apps:property name='shouldArchive' value='true'/>
     <apps:property name='shouldNeverMarkAsImportant' value='true'/>
@@ -54,12 +53,24 @@
   </entry>
   <entry>
     <category term='filter'></category>
-    <title>Pulse Vector Security and Pipeline Alerts</title>
-    <id>tag:mail.google.com,2008:filter:pv_security_alerts</id>
-    <updated>2026-11-25T16:28:57Z</updated>
+    <title>Pulse Vector - 5. YouTube &amp; Cloud Notices (Single Dir, Skip Inbox)</title>
+    <id>tag:mail.google.com,2008:filter:pv_platform_notices</id>
+    <updated>2026-12-20T12:24:55Z</updated>
     <content></content>
-    <apps:property name='subject' value='[tiwari17aditya/pulsevector]'/>
-    <apps:property name='label' value='Pulse Vector/Alerts'/>
+    <apps:property name='hasTheWord' value='(from:youtube.com OR from:google.com OR from:supabase.io OR from:supabase.com) (&quot;Pulse Vector&quot; OR &quot;@Pulse_vector&quot; OR &quot;pulsevector&quot;) -subject:&quot;[Pulse Vector]&quot;'/>
+    <apps:property name='label' value='Pulse Vector/YouTube &amp; Cloud'/>
+    <apps:property name='shouldArchive' value='true'/>
+    <apps:property name='shouldNeverMarkAsImportant' value='true'/>
+    <apps:property name='shouldNeverSpam' value='true'/>
+  </entry>
+  <entry>
+    <category term='filter'></category>
+    <title>Pulse Vector - 6. General Reports &amp; Logs (Single Dir, Skip Inbox)</title>
+    <id>tag:mail.google.com,2008:filter:pv_general_reports</id>
+    <updated>2026-12-20T12:24:55Z</updated>
+    <content></content>
+    <apps:property name='hasTheWord' value='subject:&quot;[Pulse Vector]&quot; -&quot;Weekly Executive Report&quot; -&quot;Monthly Executive Report&quot; -secret -security -failed -failure -error -alert -vulnerability -quota'/>
+    <apps:property name='label' value='Pulse Vector/General'/>
     <apps:property name='shouldArchive' value='true'/>
     <apps:property name='shouldNeverMarkAsImportant' value='true'/>
     <apps:property name='shouldNeverSpam' value='true'/>
