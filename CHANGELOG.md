@@ -13,7 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Implemented `load_stitch_studio_template()` (`src/core/image_utils.py`) with aspect scaling & readability darkening scrim, wired into `generate_thumbnail_slide_image()` (`src/core/video_utils.py`) for Daily/Weekly/Monthly Current Affairs covers and `generate_brainteaser_thumbnail()` (`src/brainteaser_pipeline.py`) for Brain Teaser thumbnails.
   - Eliminated Unicode emoji `.notdef` tofu boxes on Current Affairs thumbnail pills and upgraded top badge pill fill contrast & glass panel nesting.
   - **Clean Date-Free Daily Bullet Points (`src/core/content_parser.py`, `src/core/image_utils.py`, `src/core/pipeline_engine.py`, `.agent/pulse_prompts.md`)**: Updated Daily Current Affairs prompts and added `condense_exam_note(..., strip_trailing_date=True)` for Daily 9:16 slides & voiceover sync so redundant per-point dates like `(Dec 13)` are removed while keeping the slide header date and Weekly/Monthly event dates intact.
-  - Added `test_load_stitch_studio_templates_and_covers` (`scripts/test_pipeline.py`); all **121 automated tests** PASS (`49.131s`).
+  - **Mutually-Exclusive Single-Folder Gmail Rules (`pulse_vector_gmail_filters.xml`, `scripts/organize_gmail_labels.py`, `src/core/report_utils.py`, `docs/GMAIL_FILTER_SETUP.md`)**: Fixed multi-label overlap across `Weekly Reports`, `Monthly Reports`, `Alerts`, `GitHub Actions`, `YouTube & Cloud`, and `General` so each email routes strictly to ONE leaf folder (`Skip Inbox`, `Never Important`, `Never Spam`); disabled forced `INBOX` IMAP append on self-sent reports in `send_report_email()` unless `FORCE_SELF_SENT_INBOX=true`; added `TestGmailFilterHygiene` (`scripts/test_pipeline.py`).
+  - Added `test_load_stitch_studio_templates_and_covers` (`scripts/test_pipeline.py`); all **123 automated tests** PASS (`65.904s`).
 
 ## [2.19.0] - 2026-12-13 (v2.19.0-dev)
 
