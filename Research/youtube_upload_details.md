@@ -249,3 +249,4 @@ This log tracks all uploaded videos, their metadata, category, related video set
 | 2026-12-20 06:28 IST | Weekly Current Affairs Masterclass (14 Dec - 20 Dec 2026) | Full Revision | Education (27) | Weekly Masterclass | Linked to Playlist | Interactive Comment Posted | NfKqYQaFMbA |
 | 2026-12-20 14:01 IST | 🔥 Lok Sabha passes bill raising Supreme #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | ujfCK_lDZ7U |
 | 2026-12-20 14:23 IST | 🔥 India Test Victory #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | new_video_id_101 |
+| 2026-12-21 14:48 IST | 🔥 SC Strikes Down Citizen Act Sec 6A! #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | vtQvYrlkzLk |
