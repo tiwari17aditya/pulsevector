@@ -1081,6 +1081,20 @@
         "title": "Daily Brain Teaser: December 22, 2026  🧠",
         "video_url": ""
       }
+    },
+    "daily": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-22T09:18:10.373699+00:00",
+        "title": "🔥 [Parliament] Lok Sabha passes bill #Shorts",
+        "video_url": "https://youtu.be/O7okPW3MFPs"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-22T09:18:12.533928+00:00",
+        "title": "🔥 [Parliament] Lok Sabha passes bill #Shorts",
+        "video_url": "https://youtu.be/O7okPW3MFPs"
+      }
     }
   }
 }
