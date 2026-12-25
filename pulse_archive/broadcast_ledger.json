@@ -1189,6 +1189,20 @@
         "title": "Daily Brain Teaser: December 25, 2026  🧠",
         "video_url": ""
       }
+    },
+    "daily": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-25T09:17:10.550952+00:00",
+        "title": "🔥 RBI FY27 real GDP growth forecast raised #Shorts",
+        "video_url": "https://youtu.be/jn2BWSn27CI"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-25T09:17:12.512290+00:00",
+        "title": "🔥 RBI FY27 real GDP growth forecast raised #Shorts",
+        "video_url": "https://youtu.be/jn2BWSn27CI"
+      }
     }
   }
 }
