@@ -1225,6 +1225,20 @@
         "title": "Daily Brain Teaser: December 26, 2026  🧠",
         "video_url": ""
       }
+    },
+    "daily": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-26T08:53:19.316099+00:00",
+        "title": "🔥 Parliament passes landmark bill #Shorts",
+        "video_url": "https://youtu.be/c3-_809sUpI"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-26T08:53:20.865137+00:00",
+        "title": "🔥 Parliament passes landmark bill #Shorts",
+        "video_url": "https://youtu.be/c3-_809sUpI"
+      }
     }
   }
 }
