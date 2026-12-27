@@ -1240,5 +1240,21 @@
         "video_url": "https://youtu.be/c3-_809sUpI"
       }
     }
+  },
+  "2026-12-27": {
+    "weekly": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-27T01:32:35.762024+00:00",
+        "title": "Weekly Current Affairs Masterclass (21 Dec - 27 Dec 2026) | Full Revision",
+        "video_url": "https://youtu.be/lGv8-WsflQc"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-27T01:32:37.437248+00:00",
+        "title": "Weekly Current Affairs Masterclass (21 Dec - 27 Dec 2026) | Full Revision",
+        "video_url": "https://youtu.be/lGv8-WsflQc"
+      }
+    }
   }
 }
