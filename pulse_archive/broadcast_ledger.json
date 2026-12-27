@@ -1275,6 +1275,20 @@
         "title": "Daily Brain Teaser: December 27, 2026  🧠",
         "video_url": ""
       }
+    },
+    "daily": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-27T09:07:26.794381+00:00",
+        "title": "🔥 RBI Bulletin Inflation turns entrenched #Shorts",
+        "video_url": "https://youtu.be/1b1OCxpyqck"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-27T09:07:28.068421+00:00",
+        "title": "🔥 RBI Bulletin Inflation turns entrenched #Shorts",
+        "video_url": "https://youtu.be/1b1OCxpyqck"
+      }
     }
   }
 }
