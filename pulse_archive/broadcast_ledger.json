@@ -1419,6 +1419,20 @@
         "title": "Daily Brain Teaser: December 31, 2026  🧠",
         "video_url": ""
       }
+    },
+    "monthly": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-31T02:52:37.055790+00:00",
+        "title": "Monthly Current Affairs Masterclass - December 2026 | Complete Revision",
+        "video_url": "https://youtu.be/xcN0OS_PHaU"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-31T02:52:37.985405+00:00",
+        "title": "Monthly Current Affairs Masterclass - December 2026 | Complete Revision",
+        "video_url": "https://youtu.be/xcN0OS_PHaU"
+      }
     }
   }
 }
