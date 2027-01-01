@@ -18,9 +18,11 @@ import os
 import re
 import sys
 import json
+import time
 import pathlib
 import argparse
 import datetime
+import subprocess
 from typing import Dict, List, Any, Optional, Tuple
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -179,14 +181,34 @@ def ensure_rendered_video(engine: PipelineEngine, item: Dict[str, Any], enable_t
     return compiled.video_path
 
 
+def disable_scheduled_task(task_name: str) -> bool:
+    """Disables the Windows Scheduled Task once migration is 100% complete."""
+    if os.name != "nt" or not task_name:
+        return False
+    try:
+        res = subprocess.run(
+            ["schtasks", "/Change", "/TN", task_name, "/DISABLE"],
+            capture_output=True,
+            text=True,
+        )
+        if res.returncode == 0:
+            print(f"🏁 Migration 100% complete! Disabled scheduled task '{task_name}'.")
+            return True
+        print(f"⚠️ Could not disable scheduled task '{task_name}': {res.stderr.strip()}")
+    except Exception as err:
+        print(f"⚠️ Task disable skipped ({task_name}): {err}")
+    return False
+
+
 def migrate_items(
     execute: bool = False,
-    limit: int = 5,
+    limit: int = 6,
     content_type: str = "all",
     order: str = "newest",
     privatize_source: bool = False,
     enable_tts: bool = True,
     archive_dir: pathlib.Path = ARCHIVE_DIR,
+    auto_disable_task: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Runs dry-run preview or quota-bounded live migration to @dpcurrrentaffairs."""
     ledger = load_migration_ledger(archive_dir / "ca_migration_ledger.json")
@@ -197,15 +219,24 @@ def migrate_items(
         "total_discovered": len(candidates),
         "already_migrated": len(candidates) - len(pending),
         "pending": len(pending),
+        "remaining_pending": len(pending),
         "planned_batch": min(limit, len(pending)),
         "uploaded": [],
         "skipped": [],
         "errors": [],
+        "quota_stopped": False,
+        "task_disabled": False,
     }
 
     print(f"📦 Current Affairs Migration ({CA_YOUTUBE_HANDLE} / {CA_YOUTUBE_CHANNEL_ID})")
     print(f"   Discovered: {summary['total_discovered']} | Already migrated: {summary['already_migrated']} | Pending: {summary['pending']}")
     batch = pending[:limit]
+
+    if execute and not pending:
+        print("✅ All archived Current Affairs items are already migrated!")
+        if auto_disable_task:
+            summary["task_disabled"] = disable_scheduled_task(auto_disable_task)
+        return summary
 
     if not execute:
         print(f"🧪 DRY-RUN PREVIEW (next {len(batch)} items, max {limit}/run for 10k API quota safety):")
@@ -313,8 +344,19 @@ def migrate_items(
             summary["uploaded"].append({"key": key, "video_id": new_vid})
             print(f"  ✅ Migrated [{key}] -> https://youtu.be/{new_vid}")
         except Exception as err:
-            summary["errors"].append({"key": key, "error": str(err)})
-            print(f"  ❌ Migration failed for [{key}]: {err}")
+            err_str = str(err)
+            summary["errors"].append({"key": key, "error": err_str})
+            print(f"  ❌ Migration failed for [{key}]: {err_str}")
+            err_lower = err_str.lower()
+            if any(k in err_lower for k in ("quotaexceeded", "uploadlimitexceeded", "exceeded your", "daily limit")):
+                summary["quota_stopped"] = True
+                print("⏸️ YouTube daily quota/upload limit reached; pausing batch cleanly until next startup.")
+                break
+
+    remaining_pending = len([c for c in candidates if c["key"] not in ledger["migrated"]])
+    summary["remaining_pending"] = remaining_pending
+    if execute and auto_disable_task and remaining_pending == 0:
+        summary["task_disabled"] = disable_scheduled_task(auto_disable_task)
 
     return summary
 
@@ -323,21 +365,41 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Migrate Current Affairs videos to @dpcurrrentaffairs")
     parser.add_argument("--execute", action="store_true", help="Perform live uploads (default is --dry-run)")
     parser.add_argument("--dry-run", action="store_true", help="Preview migration batch without uploading")
-    parser.add_argument("--limit", type=int, default=5, help="Max uploads per run (default 5 to stay inside 10k API quota)")
+    parser.add_argument("--limit", type=int, default=6, help="Max uploads per run (default 6-7 with automatic quota pause)")
     parser.add_argument("--type", choices=["all", "daily", "weekly", "monthly"], default="all")
     parser.add_argument("--order", choices=["newest", "oldest"], default="newest")
     parser.add_argument("--privatize-source", action="store_true", help="Privatize matching source video on @Pulse_vector after upload")
     parser.add_argument("--no-tts", action="store_true", help="Render without TTS if missing .mp4")
+    parser.add_argument("--auto-disable-task", type=str, default=None, help="Windows Scheduled Task name to disable once 0 pending items remain")
     args = parser.parse_args()
 
-    migrate_items(
-        execute=args.execute and not args.dry_run,
-        limit=args.limit,
-        content_type=args.type,
-        order=args.order,
-        privatize_source=args.privatize_source,
-        enable_tts=not args.no_tts,
-    )
+    run_live = args.execute and not args.dry_run
+    lock_file = ROOT_DIR / "logs" / "ca_migration.lock"
+    if run_live:
+        lock_file.parent.mkdir(parents=True, exist_ok=True)
+        if lock_file.exists():
+            age_secs = time.time() - lock_file.stat().st_mtime
+            if age_secs < 4 * 3600:
+                print(f"⚠️ Migration lock active ({lock_file}, age={int(age_secs)}s). Skipping duplicate startup run.")
+                return
+        lock_file.write_text(str(os.getpid()), encoding="utf-8")
+
+    try:
+        migrate_items(
+            execute=run_live,
+            limit=args.limit,
+            content_type=args.type,
+            order=args.order,
+            privatize_source=args.privatize_source,
+            enable_tts=not args.no_tts,
+            auto_disable_task=args.auto_disable_task,
+        )
+    finally:
+        if run_live and lock_file.exists():
+            try:
+                lock_file.unlink()
+            except Exception:
+                pass
 
 
 if __name__ == "__main__":

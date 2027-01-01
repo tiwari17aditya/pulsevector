@@ -1,0 +1,40 @@
+{
+  "target_channel_id": "UCLrdjI-uePmbGGQdOjjf28Q",
+  "migrated": {
+    "daily:2027-01-01": {
+      "target_video_id": "sv96V-VCuow",
+      "title": "🔥 [Govt] Cabinet clears | 01 Jan 27 #Shorts",
+      "privatized_source_id": "DUKW9a6TIqs",
+      "status": "MIGRATED",
+      "timestamp": "2027-01-01T12:07:33.141234+00:00"
+    },
+    "daily:2026-12-12": {
+      "target_video_id": "nqIjkL1fWx8",
+      "title": "🔥 Cabinet clears Delimitation | 12 Dec 26 #Shorts",
+      "privatized_source_id": null,
+      "status": "MIGRATED",
+      "timestamp": "2027-01-01T12:11:26.868373+00:00"
+    },
+    "daily:2026-12-11": {
+      "target_video_id": "yWNnrb4cF8g",
+      "title": "🔥 [Cabinet Delimitation Bill] | 11 Dec 26 #Shorts",
+      "privatized_source_id": null,
+      "status": "MIGRATED",
+      "timestamp": "2027-01-01T12:16:13.980238+00:00"
+    },
+    "daily:2026-12-10": {
+      "target_video_id": "LCn9Yiz1r_s",
+      "title": "🔥 [Parliament] Clears bill | 10 Dec 26 #Shorts",
+      "privatized_source_id": null,
+      "status": "MIGRATED",
+      "timestamp": "2027-01-01T12:20:03.586703+00:00"
+    },
+    "daily:2026-12-09": {
+      "target_video_id": "Os0RrPOAnwI",
+      "title": "🔥 Lok Sabha Passes Bill To | 09 Dec 26 #Shorts",
+      "privatized_source_id": null,
+      "status": "MIGRATED",
+      "timestamp": "2027-01-01T12:23:19.526474+00:00"
+    }
+  }
+}
