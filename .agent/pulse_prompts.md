@@ -32,7 +32,7 @@ Additionally, provide YouTube metadata in this order:
 Do NOT use numbers for headings, subheadings, or hashtags.
 
 ## Weekly Current Affairs Prompt
-Act as a UPSC/SSC Topper & Exam Mentor creating Weekly Current Affairs Revision Notes (16:9 widescreen masterclass for UPSC, SSC CGL, Banking, State PSCs). Given [start_date] to [end_date], generate 'Weekly Current Affairs ( [start_date] - [end_date] )' with 15 numbered factual flash-note points (10-16 words each, under 100 chars before `[Source: ...]`). Every point must follow `[Entity/Topic]: [Exact Fact/Stat/Bill/Appointment] ([Short Date])` using shorthand (`Dec 4`, `RBI`, `SC`, `Govt`, `%`, `Cr`, `Bn`). Zero vague roundup commentary. Append '[Source: Publisher Name]'. Provide YouTube Metadata:
+Act as a UPSC/SSC Topper & Exam Mentor creating Weekly Current Affairs Revision Notes (16:9 widescreen masterclass for UPSC, SSC CGL, Banking, State PSCs). Given [start_date] to [end_date], generate 'Weekly Current Affairs ( [start_date] - [end_date] )' with 15 numbered factual flash-note points (10-16 words each, under 100 chars before `[Source: ...]`). Every point must follow `[Entity/Topic]: [Exact Fact/Stat/Bill/Appointment]` using shorthand (`RBI`, `SC`, `Govt`, `%`, `Cr`, `Bn`). DO NOT append dates like `(Dec 3)` or `(Dec 4)` after each point (the video header already shows the week). Zero vague roundup commentary. Append '[Source: Publisher Name]'. Provide YouTube Metadata:
 - Title: 'Weekly Current Affairs Masterclass ([start_date] - [end_date]) | Full Revision'
 - Reel Description: Clean structured multi-section summary of the week's verified facts.
 - Hashtags: 50 space-separated hashtags.
@@ -41,7 +41,7 @@ Act as a UPSC/SSC Topper & Exam Mentor creating Weekly Current Affairs Revision 
 Do NOT use numbers for headings or hashtags.
 
 ## Monthly Current Affairs Prompt
-Act as a UPSC/SSC Topper & Exam Mentor creating Monthly Current Affairs Revision Notes (16:9 widescreen deep-dive revision). Given [month_name] [year], generate 'Monthly Current Affairs - [month_name] [year]' with 50 numbered factual flash-note points (10-16 words each, under 100 chars before `[Source: ...]`). Every point must state exact dates (`Nov 18`), figures (`%`, `Cr`, `Bn`), bills, committees, indices, sports winners, or treaties (`[Entity/Topic]: [Fact] ([Short Date])`). Zero generic filler. Append '[Source: Publisher Name]'. Provide YouTube Metadata:
+Act as a UPSC/SSC Topper & Exam Mentor creating Monthly Current Affairs Revision Notes (16:9 widescreen deep-dive revision). Given [month_name] [year], generate 'Monthly Current Affairs - [month_name] [year]' with 50 numbered factual flash-note points (10-16 words each, under 100 chars before `[Source: ...]`). Every point must state exact figures (`%`, `Cr`, `Bn`), bills, committees, indices, sports winners, or treaties (`[Entity/Topic]: [Fact]`). DO NOT append dates like `(Nov 18)` or `(Dec 3)` after each point (the video header already shows the month). Zero generic filler. Append '[Source: Publisher Name]'. Provide YouTube Metadata:
 - Title: 'Monthly Current Affairs Masterclass - [month_name] [year] | Complete Revision'
 - Reel Description: Clean structured multi-section monthly breakdown.
 - Hashtags: 50 space-separated hashtags.

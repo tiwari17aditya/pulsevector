@@ -17,7 +17,7 @@ from .stage_interfaces import ContentPayload, SlidePayload, AudioPayload, VideoP
 from .content_parser import (
     parse_news_content, parse_teaser_content, find_meta_fluff_issues,
     ContentValidationError, validate_content_payload, assert_content_valid_for_upload,
-    condense_exam_note
+    condense_exam_note, strip_point_dates_from_raw_text
 )
 from .genai_utils import (
     configure_genai, get_news_search_results, read_prompts, read_prompt_section,
@@ -154,6 +154,8 @@ class PipelineEngine:
                 if len(payload.points) < 15:
                     raise ContentValidationError(f"Failed to generate 15 points for Daily {date_str}: only {len(payload.points)} points generated.")
                     
+            ca_content = strip_point_dates_from_raw_text(ca_content)
+            payload = parse_news_content(ca_content, "daily", target_date, paths["text_file"])
             save_file(ca_content, paths["text_file"])
             
             # Brain Teaser
@@ -179,9 +181,11 @@ class PipelineEngine:
                 )
             weekly_prompt_specific = (
                 f"You are generating the weekly summary for {start_str} to {date_str}.\n"
+                f"DO NOT append dates like '(Dec 3)' or '(Dec 4)' after each point.\n"
                 f"CRITICAL: {weekly_prompt.replace('[start_date]', start_str).replace('[end_date]', date_str)}"
             )
             ca_content = generate_content(client, 'gemini-2.5-flash', weekly_prompt_specific, news_context)
+            ca_content = strip_point_dates_from_raw_text(ca_content)
             save_file(ca_content, paths["text_file"])
             return parse_news_content(ca_content, "weekly", target_date, paths["text_file"])
             
@@ -200,9 +204,11 @@ class PipelineEngine:
                 )
             monthly_prompt_specific = (
                 f"You are generating the monthly summary for {month_name} {year_str}.\n"
+                f"DO NOT append dates like '(Nov 18)' or '(Dec 3)' after each point.\n"
                 f"CRITICAL: {monthly_prompt.replace('[month_name]', month_name).replace('[year]', year_str)}"
             )
             ca_content = generate_content(client, 'gemini-2.5-flash', monthly_prompt_specific, news_context)
+            ca_content = strip_point_dates_from_raw_text(ca_content)
             save_file(ca_content, paths["text_file"])
             return parse_news_content(ca_content, "monthly", target_date, paths["text_file"])
 
@@ -247,11 +253,11 @@ class PipelineEngine:
             layout_style = get_daily_layout_style(target_date.date() if hasattr(target_date, "date") else target_date)
             print(f"🎨 [Daily Layout Mode] Dynamic approach selected: '{layout_style.upper()}' (locked to top headline background)")
 
-        strip_daily_dates = (content_type == "daily" and not is_widescreen)
+        strip_ca_dates = content_type in ("daily", "weekly", "monthly")
         # Dynamically paginate points so every slide satisfies readability floor (>=30pt/28pt) & zero overlap
         pages = paginate_points_for_slides(
             points, layout_style, is_widescreen, font_regular, font_bold,
-            max_per_page=5, strip_point_dates=strip_daily_dates
+            max_per_page=5, strip_point_dates=strip_ca_dates
         )
         total_pages = len(pages)
 
@@ -269,11 +275,12 @@ class PipelineEngine:
                 date_header, page_points, page_num, total_pages,
                 font_regular, font_bold, out_path, cat_title,
                 aspect_ratio=ar,
-                layout_style=layout_style
+                layout_style=layout_style,
+                strip_point_dates=strip_ca_dates
             )
             ok_bounds, bound_msg, _ = verify_slide_visual_boundaries(
                 page_points, layout_style, is_widescreen, font_regular, font_bold,
-                strip_point_dates=strip_daily_dates
+                strip_point_dates=strip_ca_dates
             )
             if not ok_bounds:
                 logging.warning(f"  └─ ⚠️ Slide {page_num} boundary notice: {bound_msg}")
@@ -378,15 +385,15 @@ class PipelineEngine:
             get_daily_layout_style(target_date.date() if hasattr(target_date, "date") else target_date)
             if content_type == "daily" else "auto"
         )
-        strip_daily_dates = (content_type == "daily" and not is_widescreen)
+        strip_ca_dates = content_type in ("daily", "weekly", "monthly")
         voice_points = (
             [(p[0], condense_exam_note(str(p[1]), strip_trailing_date=True), *p[2:]) for p in payload.points]
-            if (strip_daily_dates and payload.points)
+            if (strip_ca_dates and payload.points)
             else payload.points
         )
         page_chunks = paginate_points_for_slides(
             voice_points, active_layout, is_widescreen, font_regular, font_bold,
-            max_per_page=5, strip_point_dates=strip_daily_dates
+            max_per_page=5, strip_point_dates=strip_ca_dates
         ) if voice_points else None
 
         per_slide_durations = None

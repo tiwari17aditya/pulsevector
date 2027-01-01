@@ -255,9 +255,9 @@ def condense_exam_note(text: str, strip_trailing_date: bool = False) -> str:
         )
         # Strip parenthetical dates anywhere in point, e.g. '(Dec 13)' or '(on 13 Dec, 2026)'
         out = re.sub(rf"\s*\((?:(?:on|of|dated|as of)\s+)?{_date_core_rx}\)", "", out, flags=re.IGNORECASE)
-        # Strip inline trailing/clause-end dates, e.g. 'on Dec 13;' or 'effective Dec 4.'
+        # Strip inline trailing/clause-end dates, e.g. 'on Dec 13;' or 'effective Dec 4.' or before '[Source: ...]'
         out = re.sub(
-            rf"(?:,|\s+(?:on|dated|effective|as of|for))?\s+{_date_core_rx}(?=\s*(?:[\.\;\!\?]|$))",
+            rf"(?:,|\s+(?:on|dated|effective|as of|for))?\s+{_date_core_rx}(?=\s*(?:[\.\;\!\?]|\[Source:|$))",
             "",
             out,
             flags=re.IGNORECASE,
@@ -265,6 +265,44 @@ def condense_exam_note(text: str, strip_trailing_date: bool = False) -> str:
         out = re.sub(r"\s+([.;,])", r"\1", out)
 
     return re.sub(r"\s+", " ", out).strip()
+
+
+def strip_point_dates_from_raw_text(raw_text: str) -> str:
+    """
+    Removes appended per-point dates (e.g. '(Dec 3)', 'effective Dec 4') strictly from
+    numbered Current Affairs point lines while preserving title/header dates and [Source: ...] tags.
+    """
+    if not raw_text:
+        return ""
+    _months_rx = (
+        r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|"
+        r"Aug(?:ust)?|Sep(?:t|tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)"
+    )
+    _date_core_rx = (
+        rf"(?:{_months_rx}\s+\d{{1,2}}(?:st|nd|rd|th)?(?:\s*,?\s*\d{{4}})?|"
+        rf"\d{{1,2}}(?:st|nd|rd|th)?\s+{_months_rx}(?:\s*,?\s*\d{{4}})?)"
+    )
+    lines = []
+    for line in raw_text.splitlines():
+        m = re.match(r"^(\s*\d+[\.\)]\s+)(.+)$", line)
+        if m:
+            prefix, body = m.group(1), m.group(2)
+            # Keep [Source: ...] suffix intact while cleaning dates in the factual body
+            src_match = re.search(r"\s*(\[Source:[^\]]+\])\s*$", body, flags=re.IGNORECASE)
+            src_suffix = f" {src_match.group(1).strip()}" if src_match else ""
+            fact_part = body[:src_match.start()].strip() if src_match else body.strip()
+            fact_part = re.sub(rf"\s*\((?:(?:on|of|dated|as of)\s+)?{_date_core_rx}\)", "", fact_part, flags=re.IGNORECASE)
+            fact_part = re.sub(
+                rf"(?:,|\s+(?:on|dated|effective|as of|for))?\s+{_date_core_rx}(?=\s*(?:[\.\;\!\?]|$))",
+                "",
+                fact_part,
+                flags=re.IGNORECASE,
+            )
+            fact_part = re.sub(r"\s+([.;,])", r"\1", fact_part)
+            fact_part = re.sub(r"\s{2,}", " ", fact_part).strip()
+            line = f"{prefix}{fact_part}{src_suffix}"
+        lines.append(line)
+    return "\n".join(lines)
 
 def extract_news_points(content: str) -> List[Tuple[int, str, Optional[str]]]:
     """

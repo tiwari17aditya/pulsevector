@@ -29,7 +29,8 @@ from core.content_parser import (
     format_solution_reveal_comment, format_brainteaser_description, get_social_links_block,
     optimize_youtube_title, ContentValidationError, validate_content_payload,
     assert_content_valid_for_upload, generate_dynamic_teaser_title,
-    condense_exam_note, find_meta_fluff_issues, classify_teaser_archetype
+    condense_exam_note, find_meta_fluff_issues, classify_teaser_archetype,
+    strip_point_dates_from_raw_text
 )
 from core.youtube_utils import (
     sanitize_youtube_tags, set_video_thumbnail, generate_playlist_description,
@@ -462,6 +463,30 @@ class TestTTSUtils(unittest.TestCase):
         self.assertIn("FY27 GDP pegged at 7.2%", daily_clean)
         self.assertNotIn("Dec 13", daily_clean)
 
+        # Inline date immediately before [Source: ...] is also stripped cleanly
+        before_src = condense_exam_note("SEBI tightens F&O expiry norms on Dec 3 [Source: Mint]", strip_trailing_date=True)
+        self.assertNotIn("Dec 3", before_src)
+        self.assertIn("[Source: Mint]", before_src)
+
+    def test_strip_point_dates_from_raw_text_preserves_headers_and_sources(self):
+        """Verifies Current Affairs numbered points strip appended dates across Daily/Weekly/Monthly without altering headers."""
+        sample_raw = (
+            "Daily Current Affairs 01 January 2027\n\n"
+            "1. RBI keeps Repo Rate at 6.50% (Dec 3). [Source: Reuters]\n"
+            "2. Parliament passes Finance Bill effective Dec 4 [Source: PTI]\n"
+            "3. India targets 500 GW renewables by March 2030. [Source: Hindu]\n\n"
+            "Title: 🔥 RBI Policy Hold #Shorts\n"
+            "📌 Daily Current Affairs — 01 January 2027\n"
+        )
+        cleaned = strip_point_dates_from_raw_text(sample_raw)
+        self.assertIn("Daily Current Affairs 01 January 2027", cleaned)
+        self.assertIn("📌 Daily Current Affairs — 01 January 2027", cleaned)
+        self.assertIn("1. RBI keeps Repo Rate at 6.50%. [Source: Reuters]", cleaned)
+        self.assertIn("2. Parliament passes Finance Bill [Source: PTI]", cleaned)
+        self.assertIn("3. India targets 500 GW renewables by March 2030. [Source: Hindu]", cleaned)
+        self.assertNotIn("(Dec 3)", cleaned)
+        self.assertNotIn("Dec 4", cleaned)
+
     def test_find_meta_fluff_issues_rejects_generic_roundups(self):
         """Verifies anti-fluff detector catches generic roundup summaries while accepting factual notes."""
         fluff_payload = ContentPayload(
@@ -568,7 +593,7 @@ class TestImageAndVideoUtils(unittest.TestCase):
         """Verifies overly dense batches split dynamically onto extra slides instead of shrinking font < 30pt."""
         font_reg, font_bold = ensure_fonts(pathlib.Path("pulse_archive"))
         dense_points = [
-            (i, f"Policy Measure {i}: Parliament Joint Committee reviews multi-state digital infrastructure regulatory compliance norms, capital allocation benchmarks of {i * 100} crore rupees, and cybersecurity standards for public institutions effective December 4.")
+            (i, f"Policy Measure {i}: Parliament Joint Committee reviews multi-state digital infrastructure regulatory compliance norms, capital allocation benchmarks of {i * 100} crore rupees, and mandatory cybersecurity audit standards across all public institutions.")
             for i in range(1, 6)
         ]
         # Under split_pane (1000px content height), 5 massive points cannot fit at >=30pt without overflow

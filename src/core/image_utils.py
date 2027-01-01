@@ -279,7 +279,7 @@ def _compute_slide_layout(
     is_widescreen: bool,
     font_regular_path: pathlib.Path,
     font_bold_path: pathlib.Path,
-    strip_point_dates: bool = False,
+    strip_point_dates: bool = True,
 ) -> Dict[str, Any]:
     """
     Fits page_points into the bounded slide content area using only readable font sizes
@@ -365,7 +365,7 @@ def paginate_points_for_slides(
     font_regular_path: pathlib.Path,
     font_bold_path: pathlib.Path,
     max_per_page: int = 5,
-    strip_point_dates: bool = False,
+    strip_point_dates: bool = True,
 ) -> List[List[Tuple]]:
     """
     Dynamically splits points across slides so every slide stays within bounded margins
@@ -398,7 +398,7 @@ def verify_slide_visual_boundaries(
     is_widescreen: bool,
     font_regular_path: pathlib.Path,
     font_bold_path: pathlib.Path,
-    strip_point_dates: bool = False,
+    strip_point_dates: bool = True,
 ) -> Tuple[bool, str, Dict[str, Any]]:
     """
     Verifies horizontal bounds, vertical footer clearance, non-overlap, and naked-eye font floor.
@@ -469,7 +469,8 @@ def create_slide_image_file(
     aspect_ratio: str = "9:16",
     background_image_path: Optional[pathlib.Path] = None,
     layout_style: str = "auto",
-    active_point_idx: Optional[int] = None
+    active_point_idx: Optional[int] = None,
+    strip_point_dates: Optional[bool] = None,
 ) -> bool:
     is_widescreen = (aspect_ratio == "16:9")
     W, H = (1920, 1080) if is_widescreen else (1080, 1920)
@@ -492,7 +493,9 @@ def create_slide_image_file(
             pass
         active_style = get_daily_layout_style(parsed_d)
 
-    strip_point_dates = ("DAILY" in clean_cat.upper() and not is_widescreen)
+    if strip_point_dates is None:
+        upper_cat = clean_cat.upper()
+        strip_point_dates = any(k in upper_cat for k in ("CURRENT AFFAIRS", "DAILY", "WEEKLY", "MONTHLY", "MASTERCLASS"))
     layout = _compute_slide_layout(
         page_points, active_style, is_widescreen, font_regular_path, font_bold_path,
         strip_point_dates=strip_point_dates
