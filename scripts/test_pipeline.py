@@ -2428,6 +2428,54 @@ class TestMultiChannelRoutingAndMigration(unittest.TestCase):
             self.assertEqual(res["planned_batch"], 1)
             self.assertEqual(len(res["uploaded"]), 0)
 
+    def test_migration_quota_pause_and_auto_disable_task(self):
+        """Verifies migration pauses cleanly on quotaExceeded and auto-disables task when 0 items remain."""
+        sys.path.insert(0, str(ROOT_DIR / "scripts"))
+        from migrate_ca_to_new_channel import migrate_items, load_migration_ledger, save_migration_ledger
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_arch = pathlib.Path(tmp_dir)
+            d_dir = tmp_arch / "2027" / "January" / "Daily"
+            v_dir = tmp_arch / "2027" / "January" / "Daily_Videos"
+            i_dir = tmp_arch / "2027" / "January" / "Daily_Images"
+            d_dir.mkdir(parents=True, exist_ok=True)
+            v_dir.mkdir(parents=True, exist_ok=True)
+            pts = "\n".join([f"{i}. Fact {i} milestone recorded. [Source: PTI]" for i in range(1, 16)])
+            for day in (1, 2):
+                tag = f"daily-{day}jan-2027_formatted"
+                (d_dir / f"{tag}.txt").write_text(
+                    f"Daily Current Affairs 0{day} January 2027\n\n{pts}\n\nTitle: 🔥 Headline {day} | 0{day} Jan 27 #Shorts\n",
+                    encoding="utf-8",
+                )
+                (v_dir / f"{tag}.mp4").write_bytes(b"mp4")
+                (i_dir / tag).mkdir(parents=True, exist_ok=True)
+
+            mock_yt = MagicMock()
+            mock_yt.channels().list().execute.return_value = {
+                "items": [{"contentDetails": {"relatedPlaylists": {"uploads": "UPL_1"}}}]
+            }
+            mock_yt.playlistItems().list().execute.return_value = {"items": []}
+
+            with patch("migrate_ca_to_new_channel.get_authenticated_service", return_value=mock_yt), \
+                 patch("migrate_ca_to_new_channel.upload_video_to_youtube", side_effect=RuntimeError("HttpError 403 quotaExceeded")), \
+                 patch("migrate_ca_to_new_channel.disable_scheduled_task") as mock_disable:
+                res_q = migrate_items(execute=True, limit=7, archive_dir=tmp_arch, auto_disable_task="TestTask")
+                self.assertTrue(res_q["quota_stopped"])
+                self.assertEqual(len(res_q["errors"]), 1)
+                mock_disable.assert_not_called()
+
+            # When all items are in ledger, execute=True auto-disables task without uploading
+            ledger = load_migration_ledger(tmp_arch / "ca_migration_ledger.json")
+            ledger["migrated"]["daily:2027-01-01"] = {"status": "MIGRATED"}
+            ledger["migrated"]["daily:2027-01-02"] = {"status": "MIGRATED"}
+            save_migration_ledger(ledger, tmp_arch / "ca_migration_ledger.json")
+
+            with patch("migrate_ca_to_new_channel.disable_scheduled_task", return_value=True) as mock_disable:
+                res_done = migrate_items(execute=True, limit=7, archive_dir=tmp_arch, auto_disable_task="TestTask")
+                self.assertEqual(res_done["remaining_pending"], 0)
+                self.assertTrue(res_done["task_disabled"])
+                mock_disable.assert_called_once_with("TestTask")
+
 
 def main():
     print("==========================================================")

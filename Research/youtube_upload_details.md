@@ -232,3 +232,8 @@ This log tracks all uploaded videos, their metadata, category, related video set
 | 2026-12-12 00:08 IST | 🔥 Cabinet clears Delimitation Bill to add #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | QSqqZrCz6d8 |
 | 2026-12-12 22:49 IST | 🔥 India Test Victory #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | new_video_id_101 |
 | 2027-01-01 16:46 IST | 🔥 [Govt] Cabinet clears | 01 Jan 27 #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | DUKW9a6TIqs |
+| 2027-01-01 17:37 IST | [Migrated -> @dpcurrrentaffairs] 🔥 [Govt] Cabinet clears | 01 Jan 27 #Shorts | Education (27) | Short (9:16) | Migrated Playlist | Interactive Comment Posted | sv96V-VCuow |
+| 2027-01-01 17:41 IST | [Migrated -> @dpcurrrentaffairs] 🔥 Cabinet clears Delimitation | 12 Dec 26 #Shorts | Education (27) | Short (9:16) | Migrated Playlist | Interactive Comment Posted | nqIjkL1fWx8 |
+| 2027-01-01 17:46 IST | [Migrated -> @dpcurrrentaffairs] 🔥 [Cabinet Delimitation Bill] | 11 Dec 26 #Shorts | Education (27) | Short (9:16) | Migrated Playlist | Interactive Comment Posted | yWNnrb4cF8g |
+| 2027-01-01 17:50 IST | [Migrated -> @dpcurrrentaffairs] 🔥 [Parliament] Clears bill | 10 Dec 26 #Shorts | Education (27) | Short (9:16) | Migrated Playlist | Interactive Comment Posted | LCn9Yiz1r_s |
+| 2027-01-01 17:53 IST | [Migrated -> @dpcurrrentaffairs] 🔥 Lok Sabha Passes Bill To | 09 Dec 26 #Shorts | Education (27) | Short (9:16) | Migrated Playlist | Interactive Comment Posted | Os0RrPOAnwI |
