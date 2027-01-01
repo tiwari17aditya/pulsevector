@@ -489,6 +489,29 @@ def extract_date_str(content: str, content_type: str, fallback_date: Optional[da
         
     return ""
 
+def _fit_title_hook(hook: str, max_len: int) -> str:
+    """Truncates a title hook cleanly at a word boundary without trailing incomplete connectors."""
+    clean = hook.strip()
+    if len(clean) <= max_len:
+        return clean
+    if clean[max_len].isspace():
+        trimmed = clean[:max_len].rstrip()
+    else:
+        trimmed = clean[:max_len].rsplit(' ', 1)[0].strip()
+        if len(trimmed) < 12:
+            trimmed = clean[:max_len].strip()
+    # Avoid awkward truncated clause endings like ': What Is The' or 'on'
+    no_dangling = re.sub(
+        r"[:\-–—]\s*(?:What|Is|The|A|An|To|In|Of|For|On|By|At|How|Can|You)(?:\s+(?:What|Is|The|A|An|To|In|Of|For|On|By|At|How|Can|You))*\s*$",
+        "",
+        trimmed,
+        flags=re.IGNORECASE,
+    ).strip(" :-–—")
+    if len(no_dangling) >= 12:
+        trimmed = no_dangling
+    return trimmed
+
+
 def optimize_youtube_title(
     raw_title: str,
     content_type: str,
@@ -521,14 +544,16 @@ def optimize_youtube_title(
             break
 
     if content_type == "daily":
-        # Target budget: <= 52 characters total (Shorts mobile display viewport safe)
-        suffix = " #Shorts"
-        max_hook_len = 52 - len(suffix)  # 44 characters
+        # Target budget: <= 52 characters total including compact date for easy Studio/playlist management
+        date_tag = target_date.strftime("%d %b %y")
+        suffix = f" | {date_tag} #Shorts"
+        max_hook_len = 52 - len(suffix)  # 32 characters
         
         hook = ""
         # 1. Use cleaned raw title if it contains meaningful news hook
         if not is_generic and clean_raw:
             clean_candidate = re.sub(r'#Shorts\b', '', clean_raw, flags=re.IGNORECASE).strip()
+            clean_candidate = re.sub(r'\|\s*\d{1,2}\s+[a-zA-Z]{3,9}(?:\s+\d{2,4})?\s*$', '', clean_candidate).strip()
             clean_candidate = re.sub(r'(&\s*top news|\(\d{1,2}\s+[a-zA-Z]+(?:\s+\d{4})?\))', '', clean_candidate, flags=re.IGNORECASE).strip()
             if len(clean_candidate) >= 8:
                 hook = clean_candidate
@@ -543,19 +568,14 @@ def optimize_youtube_title(
 
         # 3. Fallback if still empty
         if not hook:
-            hook = f"Top Headlines {target_date.strftime('%d %b')}"
+            hook = "Top Headlines"
 
         # Ensure hook has an attention emoji if it doesn't already have one
         if not re.match(r'^[\U00010000-\U0010ffff\u2600-\u27ff]', hook):
             hook = f"🔥 {hook}"
 
-        # Truncate hook strictly at word boundary to fit max_hook_len (44 chars)
-        if len(hook) > max_hook_len:
-            truncated = hook[:max_hook_len].rsplit(' ', 1)[0]
-            if len(truncated) >= 15:
-                hook = truncated
-            else:
-                hook = hook[:max_hook_len].strip()
+        # Truncate hook strictly at word boundary to fit max_hook_len (32 chars)
+        hook = _fit_title_hook(hook, max_hook_len)
 
         candidate = f"{hook}{suffix}"
         if len(candidate) > 52:
@@ -1252,28 +1272,21 @@ def generate_dynamic_teaser_title(
     }
     
     pool = ARCHETYPE_TITLES.get(archetype, ARCHETYPE_TITLES["riddle"])
-    
+    date_tag = target_date.strftime("%d %b %y")
+    suffix = f" | {date_tag} #Shorts"
+    max_hook_len = 52 - len(suffix)
+
     if slot_num > 1:
         # Slot 2 Evening variant: pick offset index and add evening emoji/hook
         alt_idx = (day + 1) % len(pool)
         raw_hook = pool[alt_idx]
         clean_text = re.sub(r'^[^\w\s]+\s*', '', raw_hook)
-        candidate = f"🌙 {clean_text} #Shorts"
+        base_hook = f"🌙 {clean_text}"
     else:
         base_hook = pool[day % len(pool)]
-        candidate = f"{base_hook} #Shorts"
-        
-    # Strict Mobile Clamp: <= 52 characters
-    if len(candidate) > 52:
-        max_hook_len = 52 - len(" #Shorts")
-        words = candidate[:-len(" #Shorts")].split()
-        trimmed = ""
-        for w in words:
-            if len(f"{trimmed} {w}".strip()) <= max_hook_len:
-                trimmed = f"{trimmed} {w}".strip()
-            else:
-                break
-        candidate = f"{trimmed} #Shorts"
-        
-    return candidate
+
+    # Strict Mobile Clamp: <= 52 characters at word boundary
+    base_hook = _fit_title_hook(base_hook, max_hook_len)
+
+    return f"{base_hook}{suffix}"
 

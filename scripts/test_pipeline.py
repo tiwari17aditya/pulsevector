@@ -337,6 +337,7 @@ Correct Answer: c
         opt_title = optimize_youtube_title("Daily Current Affairs 26 September 2026", "daily", target_d, points)
         self.assertIn("🔥", opt_title)
         self.assertIn("ISRO launches advanced quantum", opt_title)
+        self.assertIn("26 Sep 26", opt_title)
         self.assertTrue(opt_title.endswith("#Shorts"))
         self.assertLessEqual(len(opt_title), 52)
         
@@ -350,21 +351,24 @@ Correct Answer: c
         target_d = datetime.datetime(2026, 11, 27)
         long_point = [(1, "Cabinet approves Rs 76,000 crore semiconductor incentive scheme for national fabrication plants")]
         
-        # Long point must be cleanly clamped <= 52 chars without cutting mid-word or breaking #Shorts
+        # Long point must be cleanly clamped <= 52 chars without cutting mid-word or breaking date/#Shorts
         clamped_title = optimize_youtube_title("", "daily", target_d, long_point)
         self.assertTrue(clamped_title.startswith("🔥"))
+        self.assertIn("27 Nov 26", clamped_title)
         self.assertTrue(clamped_title.endswith("#Shorts"))
         self.assertLessEqual(len(clamped_title), 52)
         
         # Generic prefix stripping (e.g. 'Daily News: ')
         raw_generic = "Daily News: Supreme Court Rules on Digital Privacy Rights"
         cleaned_title = optimize_youtube_title(raw_generic, "daily", target_d, [])
+        self.assertIn("27 Nov 26", cleaned_title)
         self.assertTrue(cleaned_title.endswith("#Shorts"))
         self.assertLessEqual(len(cleaned_title), 52)
         self.assertNotIn("Daily News:", cleaned_title)
         
         # Fallback when no points or text
         fallback = optimize_youtube_title("", "daily", target_d, [])
+        self.assertIn("27 Nov 26", fallback)
         self.assertTrue(fallback.endswith("#Shorts"))
         self.assertLessEqual(len(fallback), 52)
 
@@ -381,8 +385,9 @@ Correct Answer: c
             sample_data = {"archetype": arch, "question_header": f"Sample {arch}", "series": "test"}
             title = generate_dynamic_teaser_title(sample_data, target_date=target_d, slot_num=1)
             
-            # Check Mobile Viewport clamp (<= 52 characters)
+            # Check Mobile Viewport clamp (<= 52 characters) + embedded management date
             self.assertLessEqual(len(title), 52, f"Title too long for mobile: '{title}' ({len(title)} chars)")
+            self.assertIn("27 Nov 26", title)
             self.assertTrue(title.endswith("#Shorts"))
             # Must NOT be the old repetitive static template
             self.assertNotIn("Genius IQ Puzzle: Find the Missing Value!", title)
@@ -421,6 +426,7 @@ Correct Answer: c
         title_slot2 = generate_dynamic_teaser_title(sample_data, target_date=target_d, slot_num=2)
         
         self.assertLessEqual(len(title_slot2), 52)
+        self.assertIn("27 Nov 26", title_slot2)
         self.assertTrue(title_slot2.startswith("🌙"))
         self.assertTrue(title_slot2.endswith("#Shorts"))
 
@@ -2227,7 +2233,7 @@ class TestBroadcastDeduplicationLedger(unittest.TestCase):
             paths["video_file"].parent.mkdir(parents=True, exist_ok=True)
             
             points_15 = "\n".join([f"{i}. Point {i} text summary. [Source: Source {i}]" for i in range(1, 16)])
-            title_str = "🔥 India Test Victory #Shorts"
+            title_str = "🔥 India Test Victory | 25 Nov 26 #Shorts"
             paths["text_file"].write_text(
                 f"Daily Current Affairs 25 November 2026\n\n{points_15}\n\nTitle: {title_str}\nReel Description: Summary text\nHashtags: #News #Daily",
                 encoding="utf-8"

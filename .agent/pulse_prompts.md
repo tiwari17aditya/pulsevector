@@ -14,7 +14,7 @@ STRICT STUDENT EXAM-NOTE RULES (MANDATORY):
 6. Append reputable publisher at the end strictly as `[Source: Publisher Name]` (no URL inside brackets).
 
 Additionally, provide YouTube metadata in this order:
-- Title: A punchy curiosity title under 52 characters formatted as: '🔥 [Core Entity + Hook] #Shorts'
+- Title: A punchy curiosity title under 52 characters formatted as: '🔥 [Core Entity + Hook] | [DD Mon YY] #Shorts'
 - Reel Description: Structured multi-section description with crisp bulleted highlights:
   📌 Daily Current Affairs — [Date]
   Rapid, factual exam notes for UPSC, SSC, Banking & Railways aspirants.
