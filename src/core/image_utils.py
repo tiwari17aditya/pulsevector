@@ -21,6 +21,44 @@ from .content_parser import (
 
 ROOT_DIR = pathlib.Path(__file__).resolve().parent.parent.parent
 BACKGROUNDS_DIR = ROOT_DIR / "assets" / "backgrounds"
+STITCH_TEMPLATES_DIR = ROOT_DIR / "assets" / "stitch_templates"
+
+STITCH_TEMPLATE_MAP = {
+    "daily": "daily_shorts_cover.png",
+    "weekly": "masterclass_widescreen_cover.png",
+    "monthly": "masterclass_widescreen_cover.png",
+    "masterclass": "masterclass_widescreen_cover.png",
+    "brainteaser": "brainteaser_shorts_cover.png",
+}
+
+
+def load_stitch_studio_template(
+    template_key: str,
+    target_size: Tuple[int, int],
+    darken_factor: float = 0.90
+) -> Optional[Image.Image]:
+    """
+    Loads a cached Google Stitch studio cover template (`assets/stitch_templates/*.png`),
+    scales it cleanly to `target_size`, and applies optional darkening for high-contrast typography.
+    Returns an RGBA Image or None if no local cached template exists.
+    """
+    filename = STITCH_TEMPLATE_MAP.get((template_key or "").strip().lower())
+    if not filename:
+        return None
+    tpl_path = STITCH_TEMPLATES_DIR / filename
+    if not tpl_path.exists():
+        return None
+    try:
+        raw = Image.open(tpl_path).convert("RGBA")
+        if raw.size != target_size:
+            raw = raw.resize(target_size, Image.Resampling.LANCZOS)
+        if 0.0 < darken_factor < 1.0:
+            overlay = Image.new("RGBA", target_size, (0, 0, 0, int(255 * (1.0 - darken_factor))))
+            raw = Image.alpha_composite(raw, overlay)
+        return raw
+    except Exception as e:
+        logging.warning(f"Failed loading Stitch studio template '{tpl_path}': {e}")
+        return None
 
 CATEGORY_BACKGROUND_MAP = {
     "DEFENCE": "defence.jpg",
@@ -241,6 +279,7 @@ def _compute_slide_layout(
     is_widescreen: bool,
     font_regular_path: pathlib.Path,
     font_bold_path: pathlib.Path,
+    strip_point_dates: bool = True,
 ) -> Dict[str, Any]:
     """
     Fits page_points into the bounded slide content area using only readable font sizes
@@ -257,7 +296,7 @@ def _compute_slide_layout(
         if source_match:
             source_name = source_match.group(1).strip()
             raw_text = raw_text.replace(source_match.group(0), "").strip()
-        clean_pt = condense_exam_note(raw_text)
+        clean_pt = condense_exam_note(raw_text, strip_trailing_date=strip_point_dates)
         cat_name = classify_news_category(clean_pt)
         cat_palette = CATEGORY_PALETTES.get(cat_name, CATEGORY_PALETTES["GLOBAL"])
         prepared.append((num, clean_pt, source_name, cat_name, cat_palette))
@@ -326,6 +365,7 @@ def paginate_points_for_slides(
     font_regular_path: pathlib.Path,
     font_bold_path: pathlib.Path,
     max_per_page: int = 5,
+    strip_point_dates: bool = True,
 ) -> List[List[Tuple]]:
     """
     Dynamically splits points across slides so every slide stays within bounded margins
@@ -340,7 +380,10 @@ def paginate_points_for_slides(
         chosen = points[idx : idx + 1]
         for k in range(min(max_per_page, n - idx), 0, -1):
             candidate = points[idx : idx + k]
-            layout = _compute_slide_layout(candidate, active_style, is_widescreen, font_regular_path, font_bold_path)
+            layout = _compute_slide_layout(
+                candidate, active_style, is_widescreen, font_regular_path, font_bold_path,
+                strip_point_dates=strip_point_dates
+            )
             if layout["fits"] or k == 1:
                 chosen = candidate
                 break
@@ -355,11 +398,15 @@ def verify_slide_visual_boundaries(
     is_widescreen: bool,
     font_regular_path: pathlib.Path,
     font_bold_path: pathlib.Path,
+    strip_point_dates: bool = True,
 ) -> Tuple[bool, str, Dict[str, Any]]:
     """
     Verifies horizontal bounds, vertical footer clearance, non-overlap, and naked-eye font floor.
     """
-    layout = _compute_slide_layout(page_points, active_style, is_widescreen, font_regular_path, font_bold_path)
+    layout = _compute_slide_layout(
+        page_points, active_style, is_widescreen, font_regular_path, font_bold_path,
+        strip_point_dates=strip_point_dates
+    )
     spec = layout["spec"]
     font_sz = layout["font_sz"]
     font_reg = layout["font_reg"]
@@ -422,7 +469,8 @@ def create_slide_image_file(
     aspect_ratio: str = "9:16",
     background_image_path: Optional[pathlib.Path] = None,
     layout_style: str = "auto",
-    active_point_idx: Optional[int] = None
+    active_point_idx: Optional[int] = None,
+    strip_point_dates: Optional[bool] = None,
 ) -> bool:
     is_widescreen = (aspect_ratio == "16:9")
     W, H = (1920, 1080) if is_widescreen else (1080, 1920)
@@ -445,7 +493,13 @@ def create_slide_image_file(
             pass
         active_style = get_daily_layout_style(parsed_d)
 
-    layout = _compute_slide_layout(page_points, active_style, is_widescreen, font_regular_path, font_bold_path)
+    if strip_point_dates is None:
+        upper_cat = clean_cat.upper()
+        strip_point_dates = any(k in upper_cat for k in ("CURRENT AFFAIRS", "DAILY", "WEEKLY", "MONTHLY", "MASTERCLASS"))
+    layout = _compute_slide_layout(
+        page_points, active_style, is_widescreen, font_regular_path, font_bold_path,
+        strip_point_dates=strip_point_dates
+    )
     spec = layout["spec"]
     wrapped_items = layout["wrapped_items"]
     font_body = layout["font_reg"]

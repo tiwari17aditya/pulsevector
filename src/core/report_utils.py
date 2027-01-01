@@ -1032,9 +1032,12 @@ def send_report_email(
                 server.login(sender, smtp_password)
                 server.send_message(msg)
 
-        # Gmail skips Primary Inbox for self-sent emails (From == To) by default.
-        # When recipient is sender, also append directly to INBOX via IMAP so it appears right at the top of the inbox.
-        if recipient and sender and recipient.strip().lower() == sender.strip().lower():
+        # Optional opt-in only: do NOT force self-sent reports into Primary INBOX by default,
+        # so Gmail's Skip Inbox & single-label filter rules work cleanly.
+        if (
+            os.environ.get("FORCE_SELF_SENT_INBOX", "false").strip().lower() == "true"
+            and recipient and sender and recipient.strip().lower() == sender.strip().lower()
+        ):
             try:
                 import imaplib
                 imap_host = smtp_host.replace("smtp", "imap")

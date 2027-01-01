@@ -40,11 +40,16 @@ jobs:
           pip install -r requirements.txt
 
       - name: Recreate YouTube and Google Drive Credentials
+        env:
+          YOUTUBE_CA_TOKEN_JSON_VAL: ${{ secrets.YOUTUBE_CA_TOKEN_JSON }}
         run: |
           mkdir -p credentials
           echo '${{ secrets.YOUTUBE_CLIENT_SECRETS }}' > credentials/client_secrets.json
           echo '${{ secrets.YOUTUBE_TOKEN_JSON }}' > credentials/token.json
           echo '${{ secrets.GDRIVE_TOKEN_JSON }}' > credentials/gdrive_token.json
+          if [ -n "$YOUTUBE_CA_TOKEN_JSON_VAL" ]; then
+            printf '%s' "$YOUTUBE_CA_TOKEN_JSON_VAL" > credentials/ca_token.json
+          fi
 
 
       - name: Configure Git
@@ -135,6 +140,6 @@ jobs:
       - name: Cleanup Credentials
         if: always()
         run: |
-          rm -f credentials/client_secrets.json credentials/token.json credentials/gdrive_token.json
+          rm -f credentials/client_secrets.json credentials/token.json credentials/ca_token.json credentials/gdrive_token.json
 
 

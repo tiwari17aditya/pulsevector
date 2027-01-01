@@ -197,13 +197,14 @@ _MONTH_SHORTHAND = {
     "August": "Aug", "September": "Sep", "October": "Oct", "November": "Nov", "December": "Dec",
 }
 
-def condense_exam_note(text: str) -> str:
+def condense_exam_note(text: str, strip_trailing_date: bool = False) -> str:
     """
     Condenses current affairs points into crisp, space-efficient student exam notes:
     - Trims empty lead preambles ('In a major move,', 'Reports indicate that')
     - Converts full months with dates to compact form ('December 4, 2026' -> 'Dec 4, 2026', 'December 4' -> 'Dec 4')
     - Abbreviates standard exam terms (Reserve Bank of India -> RBI, Supreme Court -> SC,
       Prime Minister -> PM, Government -> Govt, percent -> %, billion -> Bn, million -> Mn, crore -> Cr, versus -> vs)
+    - When `strip_trailing_date=True` (Daily Shorts), removes redundant per-point dates like '(Dec 13)'.
     """
     if not text:
         return ""
@@ -246,7 +247,62 @@ def condense_exam_note(text: str) -> str:
     for pattern, repl in replacements:
         out = re.sub(pattern, repl, out, flags=re.IGNORECASE)
 
+    if strip_trailing_date:
+        _months_rx = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)"
+        _date_core_rx = (
+            rf"(?:{_months_rx}\s+\d{{1,2}}(?:st|nd|rd|th)?(?:\s*,?\s*\d{{4}})?|"
+            rf"\d{{1,2}}(?:st|nd|rd|th)?\s+{_months_rx}(?:\s*,?\s*\d{{4}})?)"
+        )
+        # Strip parenthetical dates anywhere in point, e.g. '(Dec 13)' or '(on 13 Dec, 2026)'
+        out = re.sub(rf"\s*\((?:(?:on|of|dated|as of)\s+)?{_date_core_rx}\)", "", out, flags=re.IGNORECASE)
+        # Strip inline trailing/clause-end dates, e.g. 'on Dec 13;' or 'effective Dec 4.' or before '[Source: ...]'
+        out = re.sub(
+            rf"(?:,|\s+(?:on|dated|effective|as of|for))?\s+{_date_core_rx}(?=\s*(?:[\.\;\!\?]|\[Source:|$))",
+            "",
+            out,
+            flags=re.IGNORECASE,
+        )
+        out = re.sub(r"\s+([.;,])", r"\1", out)
+
     return re.sub(r"\s+", " ", out).strip()
+
+
+def strip_point_dates_from_raw_text(raw_text: str) -> str:
+    """
+    Removes appended per-point dates (e.g. '(Dec 3)', 'effective Dec 4') strictly from
+    numbered Current Affairs point lines while preserving title/header dates and [Source: ...] tags.
+    """
+    if not raw_text:
+        return ""
+    _months_rx = (
+        r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|"
+        r"Aug(?:ust)?|Sep(?:t|tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)"
+    )
+    _date_core_rx = (
+        rf"(?:{_months_rx}\s+\d{{1,2}}(?:st|nd|rd|th)?(?:\s*,?\s*\d{{4}})?|"
+        rf"\d{{1,2}}(?:st|nd|rd|th)?\s+{_months_rx}(?:\s*,?\s*\d{{4}})?)"
+    )
+    lines = []
+    for line in raw_text.splitlines():
+        m = re.match(r"^(\s*\d+[\.\)]\s+)(.+)$", line)
+        if m:
+            prefix, body = m.group(1), m.group(2)
+            # Keep [Source: ...] suffix intact while cleaning dates in the factual body
+            src_match = re.search(r"\s*(\[Source:[^\]]+\])\s*$", body, flags=re.IGNORECASE)
+            src_suffix = f" {src_match.group(1).strip()}" if src_match else ""
+            fact_part = body[:src_match.start()].strip() if src_match else body.strip()
+            fact_part = re.sub(rf"\s*\((?:(?:on|of|dated|as of)\s+)?{_date_core_rx}\)", "", fact_part, flags=re.IGNORECASE)
+            fact_part = re.sub(
+                rf"(?:,|\s+(?:on|dated|effective|as of|for))?\s+{_date_core_rx}(?=\s*(?:[\.\;\!\?]|$))",
+                "",
+                fact_part,
+                flags=re.IGNORECASE,
+            )
+            fact_part = re.sub(r"\s+([.;,])", r"\1", fact_part)
+            fact_part = re.sub(r"\s{2,}", " ", fact_part).strip()
+            line = f"{prefix}{fact_part}{src_suffix}"
+        lines.append(line)
+    return "\n".join(lines)
 
 def extract_news_points(content: str) -> List[Tuple[int, str, Optional[str]]]:
     """
@@ -433,6 +489,29 @@ def extract_date_str(content: str, content_type: str, fallback_date: Optional[da
         
     return ""
 
+def _fit_title_hook(hook: str, max_len: int) -> str:
+    """Truncates a title hook cleanly at a word boundary without trailing incomplete connectors."""
+    clean = hook.strip()
+    if len(clean) <= max_len:
+        return clean
+    if clean[max_len].isspace():
+        trimmed = clean[:max_len].rstrip()
+    else:
+        trimmed = clean[:max_len].rsplit(' ', 1)[0].strip()
+        if len(trimmed) < 12:
+            trimmed = clean[:max_len].strip()
+    # Avoid awkward truncated clause endings like ': What Is The' or 'on'
+    no_dangling = re.sub(
+        r"[:\-–—]\s*(?:What|Is|The|A|An|To|In|Of|For|On|By|At|How|Can|You)(?:\s+(?:What|Is|The|A|An|To|In|Of|For|On|By|At|How|Can|You))*\s*$",
+        "",
+        trimmed,
+        flags=re.IGNORECASE,
+    ).strip(" :-–—")
+    if len(no_dangling) >= 12:
+        trimmed = no_dangling
+    return trimmed
+
+
 def optimize_youtube_title(
     raw_title: str,
     content_type: str,
@@ -465,14 +544,16 @@ def optimize_youtube_title(
             break
 
     if content_type == "daily":
-        # Target budget: <= 52 characters total (Shorts mobile display viewport safe)
-        suffix = " #Shorts"
-        max_hook_len = 52 - len(suffix)  # 44 characters
+        # Target budget: <= 52 characters total including compact date for easy Studio/playlist management
+        date_tag = target_date.strftime("%d %b %y")
+        suffix = f" | {date_tag} #Shorts"
+        max_hook_len = 52 - len(suffix)  # 32 characters
         
         hook = ""
         # 1. Use cleaned raw title if it contains meaningful news hook
         if not is_generic and clean_raw:
             clean_candidate = re.sub(r'#Shorts\b', '', clean_raw, flags=re.IGNORECASE).strip()
+            clean_candidate = re.sub(r'\|\s*\d{1,2}\s+[a-zA-Z]{3,9}(?:\s+\d{2,4})?\s*$', '', clean_candidate).strip()
             clean_candidate = re.sub(r'(&\s*top news|\(\d{1,2}\s+[a-zA-Z]+(?:\s+\d{4})?\))', '', clean_candidate, flags=re.IGNORECASE).strip()
             if len(clean_candidate) >= 8:
                 hook = clean_candidate
@@ -487,19 +568,14 @@ def optimize_youtube_title(
 
         # 3. Fallback if still empty
         if not hook:
-            hook = f"Top Headlines {target_date.strftime('%d %b')}"
+            hook = "Top Headlines"
 
         # Ensure hook has an attention emoji if it doesn't already have one
         if not re.match(r'^[\U00010000-\U0010ffff\u2600-\u27ff]', hook):
             hook = f"🔥 {hook}"
 
-        # Truncate hook strictly at word boundary to fit max_hook_len (44 chars)
-        if len(hook) > max_hook_len:
-            truncated = hook[:max_hook_len].rsplit(' ', 1)[0]
-            if len(truncated) >= 15:
-                hook = truncated
-            else:
-                hook = hook[:max_hook_len].strip()
+        # Truncate hook strictly at word boundary to fit max_hook_len (32 chars)
+        hook = _fit_title_hook(hook, max_hook_len)
 
         candidate = f"{hook}{suffix}"
         if len(candidate) > 52:
@@ -604,8 +680,9 @@ def format_structured_description(
             "Which key topic covered in this masterclass do you want an in-depth breakdown for next? Drop your request in the comments below! 👇"
         )
         
-    # 5. Social Media Connectivity Block
-    social_block = get_social_links_block("plain")
+    # 5. Social Media Connectivity Block (routes Current Affairs to @dpcurrrentaffairs)
+    from .config import CA_YOUTUBE_URL
+    social_block = get_social_links_block("plain", youtube_url=CA_YOUTUBE_URL)
     sections.append(social_block)
     
     # 6. Curated Hashtags (Clean list of 8-10 primary tags at the bottom)
@@ -1052,7 +1129,7 @@ def format_brainteaser_description(
     Includes question details, series, options, answer call-to-action,
     and verified social media & community handles.
     """
-    from .config import PULSE_PLAY_BASE_URL
+    from .config import PULSE_PLAY_BASE_URL, CA_YOUTUBE_URL
     
     if play_url is None:
         if date_file_str:
@@ -1072,7 +1149,7 @@ def format_brainteaser_description(
         
     social_block = get_social_links_block(
         format_type="plain",
-        youtube_url=youtube_url,
+        youtube_url=youtube_url or CA_YOUTUBE_URL,
         telegram_url=telegram_url,
         discord_url=discord_url,
         instagram_url=instagram_url,
@@ -1196,28 +1273,21 @@ def generate_dynamic_teaser_title(
     }
     
     pool = ARCHETYPE_TITLES.get(archetype, ARCHETYPE_TITLES["riddle"])
-    
+    date_tag = target_date.strftime("%d %b %y")
+    suffix = f" | {date_tag} #Shorts"
+    max_hook_len = 52 - len(suffix)
+
     if slot_num > 1:
         # Slot 2 Evening variant: pick offset index and add evening emoji/hook
         alt_idx = (day + 1) % len(pool)
         raw_hook = pool[alt_idx]
         clean_text = re.sub(r'^[^\w\s]+\s*', '', raw_hook)
-        candidate = f"🌙 {clean_text} #Shorts"
+        base_hook = f"🌙 {clean_text}"
     else:
         base_hook = pool[day % len(pool)]
-        candidate = f"{base_hook} #Shorts"
-        
-    # Strict Mobile Clamp: <= 52 characters
-    if len(candidate) > 52:
-        max_hook_len = 52 - len(" #Shorts")
-        words = candidate[:-len(" #Shorts")].split()
-        trimmed = ""
-        for w in words:
-            if len(f"{trimmed} {w}".strip()) <= max_hook_len:
-                trimmed = f"{trimmed} {w}".strip()
-            else:
-                break
-        candidate = f"{trimmed} #Shorts"
-        
-    return candidate
+
+    # Strict Mobile Clamp: <= 52 characters at word boundary
+    base_hook = _fit_title_hook(base_hook, max_hook_len)
+
+    return f"{base_hook}{suffix}"
 

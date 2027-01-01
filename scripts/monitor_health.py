@@ -80,15 +80,21 @@ def check_youtube_auth() -> dict:
     token_path = pathlib.Path("credentials/token.json")
     if not token_path.exists():
         token_path = pathlib.Path("token.json")
+    ca_token_path = pathlib.Path("credentials/ca_token.json")
     if not token_path.exists():
         return {"status": "WARN", "details": "YouTube OAuth token.json not found in credentials/."}
     try:
         from google.oauth2.credentials import Credentials
         creds = Credentials.from_authorized_user_file(str(token_path), SCOPES)
         valid = creds.valid or (creds.expired and bool(creds.refresh_token))
+        ca_status = "missing (run: python scripts/reauthenticate.py --channel ca)"
+        if ca_token_path.exists():
+            ca_creds = Credentials.from_authorized_user_file(str(ca_token_path), SCOPES)
+            ca_valid = ca_creds.valid or (ca_creds.expired and bool(ca_creds.refresh_token))
+            ca_status = f"ready (valid={ca_creds.valid}, refresh={bool(ca_creds.refresh_token)})"
         return {
             "status": "PASS" if valid else "WARN",
-            "details": f"Token valid: {creds.valid}, Expired: {creds.expired}, Has Refresh Token: {bool(creds.refresh_token)}"
+            "details": f"Pulse Vector token valid={creds.valid}, refresh={bool(creds.refresh_token)} | CA (@dpcurrrentaffairs) token: {ca_status}"
         }
     except Exception as e:
         return {"status": "WARN", "details": f"YouTube token validation error: {e}"}

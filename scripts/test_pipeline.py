@@ -29,7 +29,8 @@ from core.content_parser import (
     format_solution_reveal_comment, format_brainteaser_description, get_social_links_block,
     optimize_youtube_title, ContentValidationError, validate_content_payload,
     assert_content_valid_for_upload, generate_dynamic_teaser_title,
-    condense_exam_note, find_meta_fluff_issues, classify_teaser_archetype
+    condense_exam_note, find_meta_fluff_issues, classify_teaser_archetype,
+    strip_point_dates_from_raw_text
 )
 from core.youtube_utils import (
     sanitize_youtube_tags, set_video_thumbnail, generate_playlist_description,
@@ -322,7 +323,7 @@ Correct Answer: c
         )
         payload = parse_news_content(sample, "daily", datetime.datetime(2026, 9, 26))
         self.assertIn("CONNECT WITH PULSE VECTOR", payload.description)
-        self.assertIn("https://www.youtube.com/@Pulse_vector", payload.description)
+        self.assertIn("https://www.youtube.com/@dpcurrrentaffairs", payload.description)
         self.assertIn("https://t.me/pulsevector_daily", payload.description)
         self.assertNotIn("@PulseVectorOfficial_bot", payload.description)
         self.assertNotIn("pulsevector/play", payload.description)
@@ -336,6 +337,7 @@ Correct Answer: c
         opt_title = optimize_youtube_title("Daily Current Affairs 26 September 2026", "daily", target_d, points)
         self.assertIn("🔥", opt_title)
         self.assertIn("ISRO launches advanced quantum", opt_title)
+        self.assertIn("26 Sep 26", opt_title)
         self.assertTrue(opt_title.endswith("#Shorts"))
         self.assertLessEqual(len(opt_title), 52)
         
@@ -349,21 +351,24 @@ Correct Answer: c
         target_d = datetime.datetime(2026, 11, 27)
         long_point = [(1, "Cabinet approves Rs 76,000 crore semiconductor incentive scheme for national fabrication plants")]
         
-        # Long point must be cleanly clamped <= 52 chars without cutting mid-word or breaking #Shorts
+        # Long point must be cleanly clamped <= 52 chars without cutting mid-word or breaking date/#Shorts
         clamped_title = optimize_youtube_title("", "daily", target_d, long_point)
         self.assertTrue(clamped_title.startswith("🔥"))
+        self.assertIn("27 Nov 26", clamped_title)
         self.assertTrue(clamped_title.endswith("#Shorts"))
         self.assertLessEqual(len(clamped_title), 52)
         
         # Generic prefix stripping (e.g. 'Daily News: ')
         raw_generic = "Daily News: Supreme Court Rules on Digital Privacy Rights"
         cleaned_title = optimize_youtube_title(raw_generic, "daily", target_d, [])
+        self.assertIn("27 Nov 26", cleaned_title)
         self.assertTrue(cleaned_title.endswith("#Shorts"))
         self.assertLessEqual(len(cleaned_title), 52)
         self.assertNotIn("Daily News:", cleaned_title)
         
         # Fallback when no points or text
         fallback = optimize_youtube_title("", "daily", target_d, [])
+        self.assertIn("27 Nov 26", fallback)
         self.assertTrue(fallback.endswith("#Shorts"))
         self.assertLessEqual(len(fallback), 52)
 
@@ -380,8 +385,9 @@ Correct Answer: c
             sample_data = {"archetype": arch, "question_header": f"Sample {arch}", "series": "test"}
             title = generate_dynamic_teaser_title(sample_data, target_date=target_d, slot_num=1)
             
-            # Check Mobile Viewport clamp (<= 52 characters)
+            # Check Mobile Viewport clamp (<= 52 characters) + embedded management date
             self.assertLessEqual(len(title), 52, f"Title too long for mobile: '{title}' ({len(title)} chars)")
+            self.assertIn("27 Nov 26", title)
             self.assertTrue(title.endswith("#Shorts"))
             # Must NOT be the old repetitive static template
             self.assertNotIn("Genius IQ Puzzle: Find the Missing Value!", title)
@@ -420,6 +426,7 @@ Correct Answer: c
         title_slot2 = generate_dynamic_teaser_title(sample_data, target_date=target_d, slot_num=2)
         
         self.assertLessEqual(len(title_slot2), 52)
+        self.assertIn("27 Nov 26", title_slot2)
         self.assertTrue(title_slot2.startswith("🌙"))
         self.assertTrue(title_slot2.endswith("#Shorts"))
 
@@ -454,6 +461,37 @@ class TestTTSUtils(unittest.TestCase):
         self.assertIn("Government", spoken)
         self.assertIn("500 crore", spoken)
         self.assertNotIn("[Source: Reuters]", spoken)
+
+        # Daily per-point date stripping removes redundant '(Dec 13)' / 'effective Dec 4'
+        daily_raw = "RBI keeps Repo Rate at 6.50% (Dec 13); FY27 GDP pegged at 7.2% (13 December 2026)."
+        daily_clean = condense_exam_note(daily_raw, strip_trailing_date=True)
+        self.assertIn("RBI keeps Repo Rate at 6.50%", daily_clean)
+        self.assertIn("FY27 GDP pegged at 7.2%", daily_clean)
+        self.assertNotIn("Dec 13", daily_clean)
+
+        # Inline date immediately before [Source: ...] is also stripped cleanly
+        before_src = condense_exam_note("SEBI tightens F&O expiry norms on Dec 3 [Source: Mint]", strip_trailing_date=True)
+        self.assertNotIn("Dec 3", before_src)
+        self.assertIn("[Source: Mint]", before_src)
+
+    def test_strip_point_dates_from_raw_text_preserves_headers_and_sources(self):
+        """Verifies Current Affairs numbered points strip appended dates across Daily/Weekly/Monthly without altering headers."""
+        sample_raw = (
+            "Daily Current Affairs 01 January 2027\n\n"
+            "1. RBI keeps Repo Rate at 6.50% (Dec 3). [Source: Reuters]\n"
+            "2. Parliament passes Finance Bill effective Dec 4 [Source: PTI]\n"
+            "3. India targets 500 GW renewables by March 2030. [Source: Hindu]\n\n"
+            "Title: 🔥 RBI Policy Hold #Shorts\n"
+            "📌 Daily Current Affairs — 01 January 2027\n"
+        )
+        cleaned = strip_point_dates_from_raw_text(sample_raw)
+        self.assertIn("Daily Current Affairs 01 January 2027", cleaned)
+        self.assertIn("📌 Daily Current Affairs — 01 January 2027", cleaned)
+        self.assertIn("1. RBI keeps Repo Rate at 6.50%. [Source: Reuters]", cleaned)
+        self.assertIn("2. Parliament passes Finance Bill [Source: PTI]", cleaned)
+        self.assertIn("3. India targets 500 GW renewables by March 2030. [Source: Hindu]", cleaned)
+        self.assertNotIn("(Dec 3)", cleaned)
+        self.assertNotIn("Dec 4", cleaned)
 
     def test_find_meta_fluff_issues_rejects_generic_roundups(self):
         """Verifies anti-fluff detector catches generic roundup summaries while accepting factual notes."""
@@ -561,7 +599,7 @@ class TestImageAndVideoUtils(unittest.TestCase):
         """Verifies overly dense batches split dynamically onto extra slides instead of shrinking font < 30pt."""
         font_reg, font_bold = ensure_fonts(pathlib.Path("pulse_archive"))
         dense_points = [
-            (i, f"Policy Measure {i}: Parliament Joint Committee reviews multi-state digital infrastructure regulatory compliance norms, capital allocation benchmarks of {i * 100} crore rupees, and cybersecurity standards for public institutions effective December 4.")
+            (i, f"Policy Measure {i}: Parliament Joint Committee reviews multi-state digital infrastructure regulatory compliance norms, capital allocation benchmarks of {i * 100} crore rupees, and mandatory cybersecurity audit standards across all public institutions.")
             for i in range(1, 6)
         ]
         # Under split_pane (1000px content height), 5 massive points cannot fit at >=30pt without overflow
@@ -955,6 +993,45 @@ class TestImageAndVideoUtils(unittest.TestCase):
                 self.assertTrue(thumb_out.exists())
                 with Image.open(thumb_out) as im:
                     self.assertEqual(im.size, (1080, 1920))
+
+    def test_load_stitch_studio_templates_and_covers(self):
+        """Verifies cached Google Stitch studio backdrops exist and composite cleanly for 9:16 & 16:9 covers."""
+        from core.image_utils import load_stitch_studio_template, STITCH_TEMPLATES_DIR
+        from core.video_utils import generate_thumbnail_slide_image
+        for fname, expected_sz in [
+            ("daily_shorts_cover.png", (1080, 1920)),
+            ("masterclass_widescreen_cover.png", (1920, 1080)),
+            ("brainteaser_shorts_cover.png", (1080, 1920)),
+        ]:
+            p = STITCH_TEMPLATES_DIR / fname
+            self.assertTrue(p.exists(), f"Missing cached Stitch template: {p}")
+            with Image.open(p) as im:
+                self.assertEqual(im.size, expected_sz)
+
+        self.assertIsNotNone(load_stitch_studio_template("daily", (1080, 1920)))
+        self.assertIsNotNone(load_stitch_studio_template("masterclass", (1920, 1080)))
+        self.assertIsNotNone(load_stitch_studio_template("brainteaser", (1080, 1920)))
+        self.assertIsNone(load_stitch_studio_template("nonexistent_key", (1080, 1920)))
+
+        font_reg, font_bold = ensure_fonts(pathlib.Path("pulse_archive"))
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_p = pathlib.Path(tmp_dir)
+            d_cov = tmp_p / "daily_cover.png"
+            w_cov = tmp_p / "weekly_cover.png"
+            generate_thumbnail_slide_image(
+                datetime.datetime(2026, 12, 13), font_bold, font_reg, d_cov,
+                category_name="DAILY",
+                headline_hook="1. RBI holds Repo Rate steady at 6.50% (Dec 13); FY27 GDP pegged at 7.2%. [Source: Reuters]",
+                aspect_ratio="9:16",
+            )
+            generate_thumbnail_slide_image(
+                datetime.datetime(2026, 12, 13), font_bold, font_reg, w_cov,
+                category_name="WEEKLY", aspect_ratio="16:9",
+            )
+            with Image.open(d_cov) as im_d:
+                self.assertEqual(im_d.size, (1080, 1920))
+            with Image.open(w_cov) as im_w:
+                self.assertEqual(im_w.size, (1920, 1080))
 
     def test_render_showcase_card_specialized_matrix_and_dual_templates(self):
         """Verifies Showcase v2 renderers (matrix_arrow_steps, matrix_sums, dual_progression) and long-text wrapping."""
@@ -2156,7 +2233,7 @@ class TestBroadcastDeduplicationLedger(unittest.TestCase):
             paths["video_file"].parent.mkdir(parents=True, exist_ok=True)
             
             points_15 = "\n".join([f"{i}. Point {i} text summary. [Source: Source {i}]" for i in range(1, 16)])
-            title_str = "🔥 India Test Victory #Shorts"
+            title_str = "🔥 India Test Victory | 25 Nov 26 #Shorts"
             paths["text_file"].write_text(
                 f"Daily Current Affairs 25 November 2026\n\n{points_15}\n\nTitle: {title_str}\nReel Description: Summary text\nHashtags: #News #Daily",
                 encoding="utf-8"
@@ -2232,6 +2309,124 @@ class TestBroadcastDeduplicationLedger(unittest.TestCase):
                 mock_upload.assert_called_once()
                 self.assertEqual(mock_upload.call_args[1].get("thumbnail_path"), str(thumb_file))
                 mock_playlist.assert_called_once_with(mock_yt, "new_video_id_101", "Daily Current Affairs - ( Oct to Dec )- 2026")
+
+
+class TestGmailFilterHygiene(unittest.TestCase):
+    def test_gmail_filter_xml_valid_and_mutually_exclusive(self):
+        """Verifies pulse_vector_gmail_filters.xml is well-formed, Skip-Inbox, and avoids multi-folder overlap."""
+        import xml.etree.ElementTree as ET
+        xml_path = ROOT_DIR / "pulse_vector_gmail_filters.xml"
+        self.assertTrue(xml_path.exists())
+        tree = ET.parse(xml_path)
+        ns = {"atom": "http://www.w3.org/2005/Atom", "apps": "http://schemas.google.com/apps/2006"}
+        entries = tree.getroot().findall("atom:entry", ns)
+        self.assertEqual(len(entries), 6)
+        labels_seen = set()
+        for entry in entries:
+            props = {p.attrib["name"]: p.attrib["value"] for p in entry.findall("apps:property", ns)}
+            self.assertEqual(props.get("shouldArchive"), "true")
+            self.assertEqual(props.get("shouldNeverMarkAsImportant"), "true")
+            self.assertEqual(props.get("shouldNeverSpam"), "true")
+            lbl = props.get("label", "")
+            self.assertTrue(lbl.startswith("Pulse Vector/"), f"Expected leaf label only, got {lbl}")
+            self.assertNotIn(lbl, labels_seen)
+            labels_seen.add(lbl)
+            if lbl == "Pulse Vector/General":
+                self.assertIn('-"Weekly Executive Report"', props.get("hasTheWord", ""))
+                self.assertIn('-"Monthly Executive Report"', props.get("hasTheWord", ""))
+
+    def test_single_folder_email_classifier_and_no_forced_inbox(self):
+        """Verifies every email routes to strictly ONE folder and send_report_email does not force INBOX."""
+        sys.path.insert(0, str(ROOT_DIR / "scripts"))
+        from organize_gmail_labels import classify_email_single_label
+        from core.report_utils import send_report_email
+
+        cases = [
+            ("[Pulse Vector] Weekly Executive Report — 01 Dec", "addytiwari3@gmail.com", "Pulse Vector/Weekly Reports"),
+            ("[Pulse Vector] Monthly Executive Report — Nov 2026", "addytiwari3@gmail.com", "Pulse Vector/Monthly Reports"),
+            ("[tiwari17aditya/pulsevector] Possible valid secrets detected", "GitHub <support@github.com>", "Pulse Vector/Alerts"),
+            ("[tiwari17aditya/pulsevector] Run failed: Daily Workflow", "notifications@github.com", "Pulse Vector/Alerts"),
+            ("[tiwari17aditya/pulsevector] Run succeeded: Weekly", "notifications@github.com", "Pulse Vector/GitHub Actions"),
+            ("Pulse Vector creator update on @Pulse_vector", "no-reply@youtube.com", "Pulse Vector/YouTube & Cloud"),
+            ("[Pulse Vector] Manual System Test Digest", "addytiwari3@gmail.com", "Pulse Vector/General"),
+        ]
+        for subj, sender, expected in cases:
+            self.assertEqual(classify_email_single_label(subj, sender), expected)
+        self.assertEqual(classify_email_single_label("Your HDFC Bank Statement", "alerts@hdfcbank.net"), "")
+
+        with patch("smtplib.SMTP_SSL") as mock_smtp, patch("imaplib.IMAP4_SSL") as mock_imap:
+            ok, _ = send_report_email(
+                subject="[Pulse Vector] Weekly Executive Report — Test",
+                html_content="<p>ok</p>",
+                text_content="ok",
+                recipient="addytiwari3@gmail.com",
+                sender="addytiwari3@gmail.com",
+                smtp_password="dummy_app_password",
+            )
+            self.assertTrue(ok)
+            mock_smtp.assert_called_once()
+            mock_imap.assert_not_called()
+
+
+class TestMultiChannelRoutingAndMigration(unittest.TestCase):
+    def test_strict_channel_guard_blocks_missing_or_wrong_token(self):
+        """Verifies @dpcurrrentaffairs auth guard refuses missing token and mismatches against @Pulse_vector."""
+        from core.youtube_utils import get_authenticated_service
+        from core.config import CA_YOUTUBE_CHANNEL_ID
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            missing_tok = pathlib.Path(tmp_dir) / "missing_ca_token.json"
+            with patch.dict(os.environ, {"YOUTUBE_CA_TOKEN_JSON": ""}, clear=False):
+                with self.assertRaises(FileNotFoundError):
+                    get_authenticated_service(
+                        token_file=str(missing_tok),
+                        env_secret_name="YOUTUBE_CA_TOKEN_JSON",
+                        expected_channel_id=CA_YOUTUBE_CHANNEL_ID,
+                        strict_channel=True,
+                        interactive=False,
+                    )
+
+            # Wrong channel ID returned by mock YouTube API must raise RuntimeError
+            dummy_tok = pathlib.Path(tmp_dir) / "ca_token.json"
+            dummy_tok.write_text("{}", encoding="utf-8")
+            mock_creds = MagicMock(valid=True, expired=False, refresh_token="r1")
+            mock_creds.to_json.return_value = "{}"
+            mock_yt = MagicMock()
+            mock_yt.channels().list().execute.return_value = {
+                "items": [{"id": "UCt154eXNnEfKtRNBrAnay7A", "snippet": {"title": "Pulse Vector"}}]
+            }
+            with patch("core.youtube_utils.Credentials.from_authorized_user_file", return_value=mock_creds), \
+                 patch("core.youtube_utils.build", return_value=mock_yt):
+                with self.assertRaises(RuntimeError) as ctx:
+                    get_authenticated_service(
+                        token_file=str(dummy_tok),
+                        expected_channel_id=CA_YOUTUBE_CHANNEL_ID,
+                        strict_channel=True,
+                        interactive=False,
+                    )
+                self.assertIn("Channel mismatch", str(ctx.exception))
+
+    def test_migration_discovery_and_dry_run(self):
+        """Verifies migration script discovers Current Affairs archives and runs safe bounded dry-run."""
+        sys.path.insert(0, str(ROOT_DIR / "scripts"))
+        from migrate_ca_to_new_channel import discover_migration_candidates, migrate_items
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_arch = pathlib.Path(tmp_dir)
+            d_dir = tmp_arch / "2027" / "January" / "Daily"
+            d_dir.mkdir(parents=True, exist_ok=True)
+            pts = "\n".join([f"{i}. Fact {i} milestone recorded. [Source: PTI]" for i in range(1, 16)])
+            (d_dir / "daily-1jan-2027_formatted.txt").write_text(
+                f"Daily Current Affairs 01 January 2027\n\n{pts}\n\nTitle: 🔥 Headline | 01 Jan 27 #Shorts\n",
+                encoding="utf-8",
+            )
+            cands = discover_migration_candidates(tmp_arch, content_type_filter="daily")
+            self.assertEqual(len(cands), 1)
+            self.assertEqual(cands[0]["key"], "daily:2027-01-01")
+            res = migrate_items(execute=False, limit=5, archive_dir=tmp_arch)
+            self.assertEqual(res["pending"], 1)
+            self.assertEqual(res["planned_batch"], 1)
+            self.assertEqual(len(res["uploaded"]), 0)
 
 
 def main():

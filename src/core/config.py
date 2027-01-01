@@ -58,4 +58,11 @@ PULSE_DISCORD_URL = os.getenv("PULSE_DISCORD_URL", "")
 PULSE_INSTAGRAM_URL = os.getenv("PULSE_INSTAGRAM_URL", "")
 PULSE_X_URL = os.getenv("PULSE_X_URL", "")
 
+# Dedicated Current Affairs & Brain Teasers YouTube Channel (@dpcurrrentaffairs)
+CA_YOUTUBE_HANDLE = os.getenv("CA_YOUTUBE_HANDLE", "@dpcurrrentaffairs")
+CA_YOUTUBE_URL = os.getenv("CA_YOUTUBE_URL", "https://www.youtube.com/@dpcurrrentaffairs")
+CA_YOUTUBE_CHANNEL_ID = os.getenv("CA_YOUTUBE_CHANNEL_ID", "UCLrdjI-uePmbGGQdOjjf28Q")
+CA_YOUTUBE_CHANNEL_NAME = os.getenv("CA_YOUTUBE_CHANNEL_NAME", "DailyPoints Current Affairs")
+CA_TOKEN_PATH = os.getenv("CA_TOKEN_PATH", "credentials/ca_token.json")
+
 

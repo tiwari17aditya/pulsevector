@@ -123,8 +123,15 @@ This document outlines the versioned progression of the automated content creati
   * Build a React/Next.js frontend authenticated via YouTube Memberships API.
   * Export clean PDF versions of Monthly/Weekly current affairs for members.
 
-### 🕒 Next Queued Enhancement (`v2.19.0-dev` — Brain Teaser Visual Template Restoration)
-* **Goal**: Revert the Brain Teaser card visuals back to the previous rotating multi-template / multi-background system (`BACKGROUNDS` + `LAYOUTS` and `samples/Templates/template_*.png` styling) used prior to the `v2.16.0`/`v2.17.0` Showcase Card switch.
-* **Strict Preservation Requirements (Keep Intact)**:
-  * Keep all formatting, content, and engagement rules intact: circular option badges (`A..D`, zero square brackets), adaptive series typography & vertical safe-margin clamping (`<= 585px` / zero option clipping), zero `.notdef` tofu glyphs, archetype-specific visual blocks (`detective`, `grid`, etc.), dynamic `<52`-char YouTube titles, frame-0 SFX & post-countdown `"TIME'S UP!"` CTA, high-contrast thumbnails, dual-slot uniqueness, and Telegram/Discord quiz sync.
-* **Branch Policy**: Implement exclusively on a new dev branch (`v2.19.0-dev`); **do NOT merge with `main`** until reviewed and explicitly approved.
+### 🟢 v2.19.0 - Multi-Template Brain Teaser Restoration, Sharp 820px Render, Curated Themes & 19 Question Types (Completed — 13 December 2026)
+* **Restored Rotating Multi-Template Format (`src/brainteaser_pipeline.py`, `src/core/image_utils.py`, `src/core/video_utils.py`)**: Reverted styled Brain Teaser cards to the 10 rotating visual layouts wrapped in `CURATED_THEMES`, native `820x820` crisp TrueType rendering (`_ScaledDraw`), direct FFmpeg `bgr24` -> H.264 `-crf 15` (`-crf 17` final mux) piping, strict box containment (`card_y2 + 10 <= opt_y_start`, `opt_end <= 584`), and post-voiceover countdown synchronization (`start_at=countdown_start_t`).
+* **Expanded to 19 High-Engagement Shorts Categories (`src/core/genai_utils.py`, `src/core/content_parser.py`)**: Added `direction`, `syllogism`, `calendar_clock`, `symbol_swap`, `pin_crack`, and `lateral_riddle` with matching archetype classifiers and `<52`-char Shorts title hooks. Merged into `main` (`6ffff7c`) with 120/120 automated tests passing.
+
+### 🟡 v2.20.0-dev - Google Stitch Studio Covers & Date-Free Daily Flash Notes (Implemented on `v2.20.0-dev` — Ready for Review)
+* **Google Stitch Studio Cover Cache (`assets/stitch_templates/`)**: Generated 3 studio broadcast backdrops via Stitch MCP (`daily_shorts_cover.png`, `masterclass_widescreen_cover.png`, `brainteaser_shorts_cover.png`) and integrated zero-quota offline compositing via `load_stitch_studio_template()` across Daily, Weekly/Monthly, and Brain Teaser covers (tofu-free badge pills & dark glass contrast).
+* **Clean Date-Free Daily Bullets**: Updated Daily prompts and added `condense_exam_note(..., strip_trailing_date=True)` for Daily 9:16 slides & voiceover sync so redundant `(Dec 13)` dates inside Daily bullet text are omitted while retaining the slide header date and Weekly/Monthly event dates.
+
+### 🕒 Upcoming Queued Enhancements
+* **`v2.21.0` — True Vector Diagrams Inside `820x820` Brain Teaser Cards**: Render lined `3x3` grids, balance scales, compass path arrows, 7-segment matchsticks, and keypad lock diagrams natively in-card.
+* **`v2.22.0` — Automated 24h Solution Reveal Loop**: Track uploaded Brain Teasers in `broadcast_ledger.json` and auto-post/pin explained solutions after 24 hours across YouTube & Telegram.
+* **`v2.23.0` — Exam-Grade Revision PDF Cards**: Export clean 1-page Daily and multi-page Weekly/Monthly revision PDFs from condensed flash notes and attach to Telegram/Discord broadcasts.
