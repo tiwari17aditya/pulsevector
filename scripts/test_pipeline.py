@@ -323,7 +323,7 @@ Correct Answer: c
         )
         payload = parse_news_content(sample, "daily", datetime.datetime(2026, 9, 26))
         self.assertIn("CONNECT WITH PULSE VECTOR", payload.description)
-        self.assertIn("https://www.youtube.com/@Pulse_vector", payload.description)
+        self.assertIn("https://www.youtube.com/@dpcurrrentaffairs", payload.description)
         self.assertIn("https://t.me/pulsevector_daily", payload.description)
         self.assertNotIn("@PulseVectorOfficial_bot", payload.description)
         self.assertNotIn("pulsevector/play", payload.description)
@@ -2366,6 +2366,67 @@ class TestGmailFilterHygiene(unittest.TestCase):
             self.assertTrue(ok)
             mock_smtp.assert_called_once()
             mock_imap.assert_not_called()
+
+
+class TestMultiChannelRoutingAndMigration(unittest.TestCase):
+    def test_strict_channel_guard_blocks_missing_or_wrong_token(self):
+        """Verifies @dpcurrrentaffairs auth guard refuses missing token and mismatches against @Pulse_vector."""
+        from core.youtube_utils import get_authenticated_service
+        from core.config import CA_YOUTUBE_CHANNEL_ID
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            missing_tok = pathlib.Path(tmp_dir) / "missing_ca_token.json"
+            with patch.dict(os.environ, {"YOUTUBE_CA_TOKEN_JSON": ""}, clear=False):
+                with self.assertRaises(FileNotFoundError):
+                    get_authenticated_service(
+                        token_file=str(missing_tok),
+                        env_secret_name="YOUTUBE_CA_TOKEN_JSON",
+                        expected_channel_id=CA_YOUTUBE_CHANNEL_ID,
+                        strict_channel=True,
+                        interactive=False,
+                    )
+
+            # Wrong channel ID returned by mock YouTube API must raise RuntimeError
+            dummy_tok = pathlib.Path(tmp_dir) / "ca_token.json"
+            dummy_tok.write_text("{}", encoding="utf-8")
+            mock_creds = MagicMock(valid=True, expired=False, refresh_token="r1")
+            mock_creds.to_json.return_value = "{}"
+            mock_yt = MagicMock()
+            mock_yt.channels().list().execute.return_value = {
+                "items": [{"id": "UCt154eXNnEfKtRNBrAnay7A", "snippet": {"title": "Pulse Vector"}}]
+            }
+            with patch("core.youtube_utils.Credentials.from_authorized_user_file", return_value=mock_creds), \
+                 patch("core.youtube_utils.build", return_value=mock_yt):
+                with self.assertRaises(RuntimeError) as ctx:
+                    get_authenticated_service(
+                        token_file=str(dummy_tok),
+                        expected_channel_id=CA_YOUTUBE_CHANNEL_ID,
+                        strict_channel=True,
+                        interactive=False,
+                    )
+                self.assertIn("Channel mismatch", str(ctx.exception))
+
+    def test_migration_discovery_and_dry_run(self):
+        """Verifies migration script discovers Current Affairs archives and runs safe bounded dry-run."""
+        sys.path.insert(0, str(ROOT_DIR / "scripts"))
+        from migrate_ca_to_new_channel import discover_migration_candidates, migrate_items
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_arch = pathlib.Path(tmp_dir)
+            d_dir = tmp_arch / "2027" / "January" / "Daily"
+            d_dir.mkdir(parents=True, exist_ok=True)
+            pts = "\n".join([f"{i}. Fact {i} milestone recorded. [Source: PTI]" for i in range(1, 16)])
+            (d_dir / "daily-1jan-2027_formatted.txt").write_text(
+                f"Daily Current Affairs 01 January 2027\n\n{pts}\n\nTitle: 🔥 Headline | 01 Jan 27 #Shorts\n",
+                encoding="utf-8",
+            )
+            cands = discover_migration_candidates(tmp_arch, content_type_filter="daily")
+            self.assertEqual(len(cands), 1)
+            self.assertEqual(cands[0]["key"], "daily:2027-01-01")
+            res = migrate_items(execute=False, limit=5, archive_dir=tmp_arch)
+            self.assertEqual(res["pending"], 1)
+            self.assertEqual(res["planned_batch"], 1)
+            self.assertEqual(len(res["uploaded"]), 0)
 
 
 def main():

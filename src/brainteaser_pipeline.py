@@ -17,7 +17,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageFilter
 # Add src to python path if run directly
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'src')))
 
-from core.config import ARCHIVE_DIR, BT_DATE_FMT, PULSE_PLAY_BASE_URL
+from core.config import ARCHIVE_DIR, BT_DATE_FMT, PULSE_PLAY_BASE_URL, CA_YOUTUBE_CHANNEL_ID, CA_TOKEN_PATH
 from core.genai_utils import (
     configure_genai, read_prompts, generate_content, save_file,
     build_brainteaser_prompt, BRAIN_TEASER_TYPES
@@ -1451,14 +1451,24 @@ def publish_teaser_to_youtube(video_path, data, target_date, slot=1, privacy_sta
     slot_num = int(slot) if slot else 1
     print(f"\n🚀 Publishing Shorts Video to YouTube for Slot {slot_num} (Privacy: {privacy_status or 'default'})...")
     try:
-        token_exists = os.path.exists('credentials/token.json') or os.path.exists('token.json')
+        token_exists = os.path.exists(CA_TOKEN_PATH) or bool(os.getenv("YOUTUBE_CA_TOKEN_JSON"))
         secrets_exists = os.path.exists('credentials/client_secrets.json') or os.path.exists('client_secrets.json')
-        if not token_exists and not secrets_exists:
-            print("  > Warning: YouTube credentials (credentials/token.json or client_secrets.json) not found. Skipping upload.")
+        if not token_exists:
+            print(f"  > Warning: Dedicated @dpcurrrentaffairs token ({CA_TOKEN_PATH} / YOUTUBE_CA_TOKEN_JSON) not found.")
+            print("  > Skipping Brain Teaser YouTube upload to protect @Pulse_vector. Run: python scripts/reauthenticate.py --channel ca")
             return False
-            
+
         secrets_file = 'credentials/client_secrets.json' if os.path.exists('credentials/client_secrets.json') else 'client_secrets.json'
-        youtube = get_authenticated_service(secrets_file)
+        if not secrets_exists:
+            secrets_file = 'credentials/client_secrets.json'
+        youtube = get_authenticated_service(
+            secrets_file,
+            token_file=CA_TOKEN_PATH,
+            env_secret_name="YOUTUBE_CA_TOKEN_JSON",
+            expected_channel_id=CA_YOUTUBE_CHANNEL_ID,
+            strict_channel=True,
+            interactive=False,
+        )
         
         date_str = target_date.strftime("%B %d, %Y")
         year_str = target_date.strftime("%Y")

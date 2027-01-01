@@ -1,5 +1,6 @@
 import os
 import re
+import json
 import pathlib
 import logging
 from typing import Optional, List, Dict, Any
@@ -8,6 +9,8 @@ from google_auth_oauthlib.flow import InstalledAppFlow
 from google.auth.transport.requests import Request
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
+
+from .config import CA_YOUTUBE_HANDLE, CA_YOUTUBE_URL, CA_YOUTUBE_CHANNEL_ID, CA_TOKEN_PATH
 
 # Google API Scopes
 YOUTUBE_SCOPES = [
@@ -69,25 +72,59 @@ def sanitize_youtube_tags(tags: List[str]) -> List[str]:
 
     return clean
 
-def get_authenticated_service(client_secrets_file='credentials/client_secrets.json'):
+def get_authenticated_service(
+    client_secrets_file: str = 'credentials/client_secrets.json',
+    token_file: Optional[str] = None,
+    env_secret_name: Optional[str] = None,
+    expected_channel_id: Optional[str] = None,
+    strict_channel: bool = False,
+    interactive: bool = True,
+):
     if not pathlib.Path(client_secrets_file).exists() and os.path.exists('client_secrets.json'):
         client_secrets_file = 'client_secrets.json'
-    creds = None
-    token_path = pathlib.Path('credentials/token.json')
-    if not token_path.exists() and os.path.exists('token.json'):
+
+    target_token = token_file or 'credentials/token.json'
+    token_path = pathlib.Path(target_token)
+    if not token_path.exists() and token_file is None and os.path.exists('token.json'):
         token_path = pathlib.Path('token.json')
+
+    creds = None
     if token_path.exists():
         creds = Credentials.from_authorized_user_file(str(token_path), SCOPES)
+    elif env_secret_name and os.getenv(env_secret_name):
+        creds_info = json.loads(os.getenv(env_secret_name))
+        creds = Credentials.from_authorized_user_info(creds_info, SCOPES)
+
     if not creds or not creds.valid:
         if creds and creds.expired and creds.refresh_token:
             creds.refresh(Request())
         else:
+            if not interactive:
+                raise FileNotFoundError(
+                    f"Missing valid YouTube OAuth token '{target_token}' (env={env_secret_name or 'N/A'}). "
+                    f"Run: python scripts/reauthenticate.py --channel ca"
+                )
             flow = InstalledAppFlow.from_client_secrets_file(client_secrets_file, SCOPES)
             creds = flow.run_local_server(port=0)
-        save_path = pathlib.Path('credentials/token.json') if pathlib.Path('credentials').exists() else pathlib.Path('token.json')
-        with open(save_path, 'w') as token:
+        token_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(token_path, 'w', encoding='utf-8') as token:
             token.write(creds.to_json())
-    return build('youtube', 'v3', credentials=creds)
+
+    yt = build('youtube', 'v3', credentials=creds)
+    if strict_channel and expected_channel_id:
+        ch_resp = yt.channels().list(mine=True, part='id,snippet').execute()
+        items = ch_resp.get('items', [])
+        if not items:
+            raise RuntimeError(f"OAuth token '{target_token}' is not linked to any YouTube channel.")
+        actual_id = items[0].get('id', '')
+        actual_title = items[0].get('snippet', {}).get('title', 'Unknown')
+        if actual_id != expected_channel_id:
+            raise RuntimeError(
+                f"Channel mismatch for '{target_token}': signed into '{actual_title}' ({actual_id}), "
+                f"expected '@dpcurrrentaffairs' ({expected_channel_id}). "
+                f"Run 'python scripts/reauthenticate.py --channel ca' and choose DailyPoints Current Affairs."
+            )
+    return yt
 
 def get_quarter_info(date_obj):
     month = date_obj.month
@@ -114,7 +151,7 @@ def generate_playlist_description(title: str) -> str:
     t_lower = title.lower()
     if "brain teaser" in t_lower or "puzzle" in t_lower:
         return (
-            f"🧠 Welcome to the Official {title} by Pulse Vector!\n\n"
+            f"🧠 Welcome to the Official {title} by DailyPoints Current Affairs!\n\n"
             "Challenge your mind with sharp, high-yield logical reasoning puzzles, math teasers, "
             "pattern recognition questions, and analytical thinking riddles engineered for competitive exam aspirants and curious minds.\n\n"
             "🎯 Key Highlights:\n"
@@ -122,14 +159,14 @@ def generate_playlist_description(title: str) -> str:
             "• 💡 Step-by-Step Solutions: Full logic breakdown and reasoning revealed in every episode.\n"
             "• 🏆 Exam Relevance: Perfect practice for CSAT (UPSC), SSC CGL/CHSL Reasoning, Banking PO/Clerk, Railways (RRB), and Campus Placements.\n"
             "• 💬 Community Discussion: Drop your answers in the comments before the reveal and compete with fellow aspirants!\n\n"
-            "🔔 Subscribe to @Pulse_vector and turn on notifications for your daily cognitive workout!\n"
-            "🌐 Official Channel: https://www.youtube.com/@Pulse_vector\n\n"
-            "#BrainTeasers #Puzzles #LogicalReasoning #Aptitude #UPSC #SSCCGL #PulseVector #Shorts"
+            f"🔔 Subscribe to {CA_YOUTUBE_HANDLE} and turn on notifications for your daily cognitive workout!\n"
+            f"🌐 Official Channel: {CA_YOUTUBE_URL}\n\n"
+            "#BrainTeasers #Puzzles #LogicalReasoning #Aptitude #UPSC #SSCCGL #DailyPointsCurrentAffairs #Shorts"
         )
     elif "weekly" in t_lower:
         return (
-            f"📅 Official {title} Masterclasses by Pulse Vector.\n\n"
-            "Consolidate your entire week's preparation with Pulse Vector's in-depth Weekly Current Affairs Masterclasses. "
+            f"📅 Official {title} Masterclasses by DailyPoints Current Affairs.\n\n"
+            "Consolidate your entire week's preparation with in-depth Weekly Current Affairs Masterclasses. "
             "Released every Sunday, these structured long-form video lectures synthesize all major national and global news "
             "from the preceding 7 days into an organized, exam-ready format.\n\n"
             "🎯 Why Follow This Weekly Playlist?\n"
@@ -137,22 +174,22 @@ def generate_playlist_description(title: str) -> str:
             "• 🗂️ Structured Category Walkthrough: Economy, International Relations, Polity, Science & Environment, Defense, and National Affairs.\n"
             "• ⏱️ Optimized Time Efficiency: Replace hours of scattered newspaper reading with a single high-impact weekly masterclass.\n"
             "• 🎯 Exam Standard: Directly aligned with the dynamic syllabus of UPSC CSE, State PSCs, SSC CGL/CHSL, and Banking examinations.\n\n"
-            "🔔 Subscribe to @Pulse_vector and master your weekly revision every Sunday!\n"
-            "🌐 Official Channel: https://www.youtube.com/@Pulse_vector\n\n"
-            "#WeeklyCurrentAffairs #CurrentAffairs #UPSC #UPSCMains #SSCCGL #BankingExams #PulseVector"
+            f"🔔 Subscribe to {CA_YOUTUBE_HANDLE} and master your weekly revision every Sunday!\n"
+            f"🌐 Official Channel: {CA_YOUTUBE_URL}\n\n"
+            "#WeeklyCurrentAffairs #CurrentAffairs #UPSC #UPSCMains #SSCCGL #BankingExams #DailyPointsCurrentAffairs"
         )
     elif "monthly" in t_lower:
         return (
-            f"🗓️ Official {title} Masterclass Roundups by Pulse Vector.\n\n"
+            f"🗓️ Official {title} Masterclass Roundups by DailyPoints Current Affairs.\n\n"
             "Your definitive, end-to-end Monthly Current Affairs Compilations. Each monthly masterclass delivers an exhaustive, "
             "category-by-category synthesis of the entire month's critical events, policy shifts, and global developments.\n\n"
             "🎯 Masterclass Features:\n"
             "• 🏛️ Exhaustive Coverage: Complete 360-degree review of National Affairs, International Geopolitics, Economy & Banking, Environment, Science & Tech, Defense, and Major Appointments.\n"
             "• 📑 Visual & Bulleted Synthesis: High-clarity visual infographics and structured bullet points designed for fast memory recall.\n"
             "• 🚀 Pre-Exam Power Revision: The ultimate resource for rapid monthly revision before UPSC Prelims/Mains, SSC, Banking, and PSC exams.\n\n"
-            "🔔 Subscribe to @Pulse_vector for authoritative monthly masterclasses!\n"
-            "🌐 Official Channel: https://www.youtube.com/@Pulse_vector\n\n"
-            "#MonthlyCurrentAffairs #CurrentAffairsRoundup #UPSC #SSCCGL #BankingAwareness #PulseVector"
+            f"🔔 Subscribe to {CA_YOUTUBE_HANDLE} for authoritative monthly masterclasses!\n"
+            f"🌐 Official Channel: {CA_YOUTUBE_URL}\n\n"
+            "#MonthlyCurrentAffairs #CurrentAffairsRoundup #UPSC #SSCCGL #BankingAwareness #DailyPointsCurrentAffairs"
         )
     elif any(k in t_lower for k in ["last day on earth", "ldoe", "survival"]):
         return (
@@ -183,7 +220,7 @@ def generate_playlist_description(title: str) -> str:
         )
     else:
         return (
-            f"⚡ Official {title} Archive by Pulse Vector.\n\n"
+            f"⚡ Official {title} Archive by DailyPoints Current Affairs.\n\n"
             "Your comprehensive, chronological archive of high-retention Daily Current Affairs shorts covering all critical "
             "national, international, economic, defense, and science developments.\n\n"
             "🎯 What's Inside This Playlist:\n"
@@ -191,9 +228,9 @@ def generate_playlist_description(title: str) -> str:
             "• 🏛️ Multi-Domain Coverage: National Policies, Global Geopolitics, Banking & Economy, Science & Tech, Defense Exercises, Appointments, and Awards.\n"
             "• 🎓 Tailored For: UPSC Civil Services (Prelims & Mains), SSC CGL, CHSL, Banking (IBPS, SBI PO), Railways (RRB NTPC), State PSCs, NDA, and CDS.\n"
             "• 🔄 Rapid Revision: Watch chronologically or binge-revise key quarters before your competitive examinations.\n\n"
-            "🔔 Subscribe to @Pulse_vector for daily, weekly, and monthly current affairs updates!\n"
-            "🌐 Official Channel: https://www.youtube.com/@Pulse_vector\n\n"
-            "#CurrentAffairs #DailyCurrentAffairs #UPSC #SSCCGL #BankingExams #PulseVector #GeneralKnowledge"
+            f"🔔 Subscribe to {CA_YOUTUBE_HANDLE} for daily, weekly, and monthly current affairs updates!\n"
+            f"🌐 Official Channel: {CA_YOUTUBE_URL}\n\n"
+            "#CurrentAffairs #DailyCurrentAffairs #UPSC #SSCCGL #BankingExams #DailyPointsCurrentAffairs #GeneralKnowledge"
         )
 
 def create_playlist(youtube, title, description="", privacy_status="public"):
@@ -346,15 +383,15 @@ def upload_video_to_youtube(youtube, file_path, title, description, tags, catego
 STANDARD_PINNED_COMMENT_TEMPLATE = (
     "🧠 Master your exam prep with daily 60-second Current Affairs updates! \n"
     "📚 Watch our full Weekly Masterclass: {masterclass_link}\n"
-    "🔔 Subscribe to Pulse Vector & turn on notifications so you never miss a day!\n"
+    "🔔 Subscribe to DailyPoints Current Affairs & turn on notifications so you never miss a day!\n"
     "Which question should we feature in tomorrow's quiz? Drop it below! 👇"
 )
 
-def get_pinned_comment(masterclass_link="https://www.youtube.com/@Pulse_vector"):
+def get_pinned_comment(masterclass_link=CA_YOUTUBE_URL):
     """Returns the formatted pinned comment text with the real link substituted."""
     return STANDARD_PINNED_COMMENT_TEMPLATE.format(masterclass_link=masterclass_link)
 
-def format_daily_interactive_comment(headline_preview: str, date_str: str, masterclass_link: str = "https://www.youtube.com/@Pulse_vector") -> str:
+def format_daily_interactive_comment(headline_preview: str, date_str: str, masterclass_link: str = CA_YOUTUBE_URL) -> str:
     """Formats a high-engagement discussion comment for Daily Current Affairs Shorts."""
     # Clean headline preview
     clean_hl = re.sub(r'[\.\:\;\-\"\'\`]', '', headline_preview).strip()
@@ -366,7 +403,7 @@ def format_daily_interactive_comment(headline_preview: str, date_str: str, maste
         "💬 Which of today's 5 stories do you believe will shape the coming month most?\n"
         "Drop your answer or perspective below — best analytical comments get pinned! 📌\n\n"
         f"📚 Full Weekly Masterclass breakdown: {masterclass_link}\n"
-        "🔔 Subscribe to Pulse Vector for daily rapid updates!"
+        "🔔 Subscribe to DailyPoints Current Affairs for daily rapid updates!"
     )
 
 STANDARD_PINNED_COMMENT = get_pinned_comment()

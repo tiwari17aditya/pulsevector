@@ -76,6 +76,9 @@ def collect_project_secrets() -> dict:
         "DISCORD_WEBHOOK_URL",
         "YOUTUBE_PRIVACY_STATUS",
         "YOUTUBE_PLAYLIST_TAG",
+        "CA_YOUTUBE_HANDLE",
+        "CA_YOUTUBE_URL",
+        "CA_YOUTUBE_CHANNEL_ID",
         "GOOGLE_DRIVE_FOLDER_ID",
         "SMTP_APP_PASSWORD",
         "SMTP_USER",
@@ -91,12 +94,17 @@ def collect_project_secrets() -> dict:
     if client_secrets.exists():
         secrets_map["YOUTUBE_CLIENT_SECRETS"] = client_secrets.read_text(encoding="utf-8").strip()
 
-    # 3. YouTube Token JSON
+    # 3. YouTube Token JSON (@Pulse_vector primary)
     yt_token = PROJECT_ROOT / "credentials" / "token.json"
     if yt_token.exists():
         secrets_map["YOUTUBE_TOKEN_JSON"] = yt_token.read_text(encoding="utf-8").strip()
 
-    # 4. Google Drive Token JSON
+    # 4. YouTube Current Affairs & Brain Teasers Token JSON (@dpcurrrentaffairs)
+    ca_token = PROJECT_ROOT / "credentials" / "ca_token.json"
+    if ca_token.exists():
+        secrets_map["YOUTUBE_CA_TOKEN_JSON"] = ca_token.read_text(encoding="utf-8").strip()
+
+    # 5. Google Drive Token JSON
     gdrive_token = PROJECT_ROOT / "credentials" / "gdrive_token.json"
     if gdrive_token.exists():
         secrets_map["GDRIVE_TOKEN_JSON"] = gdrive_token.read_text(encoding="utf-8").strip()

@@ -680,8 +680,9 @@ def format_structured_description(
             "Which key topic covered in this masterclass do you want an in-depth breakdown for next? Drop your request in the comments below! 👇"
         )
         
-    # 5. Social Media Connectivity Block
-    social_block = get_social_links_block("plain")
+    # 5. Social Media Connectivity Block (routes Current Affairs to @dpcurrrentaffairs)
+    from .config import CA_YOUTUBE_URL
+    social_block = get_social_links_block("plain", youtube_url=CA_YOUTUBE_URL)
     sections.append(social_block)
     
     # 6. Curated Hashtags (Clean list of 8-10 primary tags at the bottom)
@@ -1128,7 +1129,7 @@ def format_brainteaser_description(
     Includes question details, series, options, answer call-to-action,
     and verified social media & community handles.
     """
-    from .config import PULSE_PLAY_BASE_URL
+    from .config import PULSE_PLAY_BASE_URL, CA_YOUTUBE_URL
     
     if play_url is None:
         if date_file_str:
@@ -1148,7 +1149,7 @@ def format_brainteaser_description(
         
     social_block = get_social_links_block(
         format_type="plain",
-        youtube_url=youtube_url,
+        youtube_url=youtube_url or CA_YOUTUBE_URL,
         telegram_url=telegram_url,
         discord_url=discord_url,
         instagram_url=instagram_url,

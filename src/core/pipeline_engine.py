@@ -12,7 +12,7 @@ import datetime
 import pathlib
 from typing import List, Optional, Dict, Any
 
-from .config import ARCHIVE_DIR, BT_DATE_FMT
+from .config import ARCHIVE_DIR, BT_DATE_FMT, CA_YOUTUBE_CHANNEL_ID, CA_TOKEN_PATH
 from .stage_interfaces import ContentPayload, SlidePayload, AudioPayload, VideoPayload, PublishResult
 from .content_parser import (
     parse_news_content, parse_teaser_content, find_meta_fluff_issues,
@@ -487,10 +487,22 @@ class PipelineEngine:
             print(f"\n🛑 [QUALITY GATE BLOCKED UPLOAD] Cannot upload {content_type}: {err_summary}")
             raise ContentValidationError(f"Quality gate rejected content for upload: {err_summary}")
         
-        youtube = get_authenticated_service()
+        try:
+            youtube = get_authenticated_service(
+                token_file=CA_TOKEN_PATH,
+                env_secret_name="YOUTUBE_CA_TOKEN_JSON",
+                expected_channel_id=CA_YOUTUBE_CHANNEL_ID,
+                strict_channel=True,
+                interactive=False,
+            )
+        except Exception as auth_err:
+            youtube = None
+            self.last_youtube_error = auth_err
+            print(f"⚠️ YouTube (@dpcurrrentaffairs) authentication skipped: {auth_err}")
+
         video_id = None
         if not youtube:
-            print("⚠️ YouTube authentication failed. Skipping YouTube upload; proceeding to backup & broadcast.")
+            print("⚠️ YouTube authentication failed or not configured for @dpcurrrentaffairs. Skipping upload; proceeding to backup & broadcast.")
         else:
             try:
                 # YouTube Upload Deduplication Guard: Check if video with exact title is already live
