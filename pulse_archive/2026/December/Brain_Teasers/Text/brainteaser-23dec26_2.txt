@@ -1,0 +1,17 @@
+Daily Brain Teaser - 23 December 2026 🧠
+Q. Two fair coins are tossed. You are told at least one is Heads. What is the probability both are Heads?
+Series: P(both Heads | at least one Heads) = ?
+
+a. 1/4
+b. 1/3
+c. 1/2
+d. 2/3
+
+Correct Answer: b
+
+#logicparadox #probability #mathpuzzle #brainteaser #puzzleoftheday #logicpuzzle #mathpuzzles #puzzles #dailypuzzle #maths #braingames #thinking #stem #probabilitypuzzle #conditionalprobability #mathskills #logic #riddles #smartgames #mindgames #quiz #trivia #puzzlelover #problem-solving #education #learning #geometry #calculus #numbers #iqtest #cognitive #mindblown #challenge #puzzletime #dailybrainteaser #pulsevector #geek #nerd #stemlife #mathgeek #logicgate #paradox #thoughtexperiment #statistics #mathrules #quickquiz #speedmath #puzzleaddict #learnmath #genius
+
+---
+
+**Image Generation Prompt:**
+4k clean minimalist dark mode background, neon blue and purple accents, crisp typography showing a probability tree diagram with two fair coins, elegant modern design, high contrast, 'pulse-vector' watermark in the corner

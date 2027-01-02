@@ -19,19 +19,19 @@
     "brainteaser": {
       "telegram": {
         "status": "SENT",
-        "timestamp": "2026-12-12T17:19:12.734685+00:00",
+        "timestamp": "2027-01-01T10:13:31.817545+00:00",
         "title": "Brain Teaser",
         "video_url": ""
       },
       "discord": {
         "status": "SENT",
-        "timestamp": "2026-12-12T17:19:12.735660+00:00",
+        "timestamp": "2027-01-01T10:13:31.819458+00:00",
         "title": "Brain Teaser",
         "video_url": ""
       },
       "telegram_quiz": {
         "status": "SENT",
-        "timestamp": "2026-12-12T17:19:12.736505+00:00",
+        "timestamp": "2027-01-01T10:13:31.821219+00:00",
         "title": "Brain Teaser",
         "video_url": ""
       }
@@ -727,6 +727,782 @@
         "status": "SENT",
         "timestamp": "2026-12-13T05:38:55.075145+00:00",
         "title": "Daily Brain Teaser: December 13, 2026  🧠",
+        "video_url": ""
+      }
+    },
+    "daily": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-13T16:17:24.192367+00:00",
+        "title": "🔥 Lok Sabha Passes Bill SC strength rises #Shorts",
+        "video_url": "https://youtu.be/8CbDFYhcRpY"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-13T16:17:25.690187+00:00",
+        "title": "🔥 Lok Sabha Passes Bill SC strength rises #Shorts",
+        "video_url": "https://youtu.be/8CbDFYhcRpY"
+      }
+    },
+    "weekly": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-13T16:36:23.086940+00:00",
+        "title": "Weekly Current Affairs Masterclass (07 Dec - 13 Dec 2026) | Full Revision",
+        "video_url": "https://youtu.be/S8dww30hDkQ"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-13T16:36:26.142733+00:00",
+        "title": "Weekly Current Affairs Masterclass (07 Dec - 13 Dec 2026) | Full Revision",
+        "video_url": "https://youtu.be/S8dww30hDkQ"
+      }
+    }
+  },
+  "2026-12-14": {
+    "brainteaser": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-14T05:07:06.999718+00:00",
+        "title": "Daily Brain Teaser: December 14, 2026  🧠",
+        "video_url": "https://youtu.be/mwwXRG6We5o"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-14T05:07:07.963199+00:00",
+        "title": "Daily Brain Teaser: December 14, 2026  🧠",
+        "video_url": "https://youtu.be/mwwXRG6We5o"
+      },
+      "telegram_quiz": {
+        "status": "SENT",
+        "timestamp": "2026-12-14T05:07:08.644035+00:00",
+        "title": "Daily Brain Teaser: December 14, 2026  🧠",
+        "video_url": ""
+      }
+    },
+    "daily": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-14T17:46:35.038966+00:00",
+        "title": "🔥 Supreme Court strikes down Sec 6A of #Shorts",
+        "video_url": "https://youtu.be/rklnLYIo4tM"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-14T17:46:37.241644+00:00",
+        "title": "🔥 Supreme Court strikes down Sec 6A of #Shorts",
+        "video_url": "https://youtu.be/rklnLYIo4tM"
+      }
+    }
+  },
+  "2026-12-15": {
+    "brainteaser": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-15T11:30:01.017551+00:00",
+        "title": "Daily Brain Teaser: December 15, 2026  🧠",
+        "video_url": "https://youtu.be/Z94MIgkkxaw"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-15T11:30:02.737912+00:00",
+        "title": "Daily Brain Teaser: December 15, 2026  🧠",
+        "video_url": "https://youtu.be/Z94MIgkkxaw"
+      },
+      "telegram_quiz": {
+        "status": "SENT",
+        "timestamp": "2026-12-15T11:30:03.452414+00:00",
+        "title": "Daily Brain Teaser: December 15, 2026  🧠",
+        "video_url": ""
+      }
+    }
+  },
+  "2026-12-16": {
+    "brainteaser": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-15T21:38:19.990004+00:00",
+        "title": "Daily Brain Teaser: December 16, 2026  🧠",
+        "video_url": "https://youtu.be/ulbasgsOaNc"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-15T21:38:21.003458+00:00",
+        "title": "Daily Brain Teaser: December 16, 2026  🧠",
+        "video_url": "https://youtu.be/ulbasgsOaNc"
+      },
+      "telegram_quiz": {
+        "status": "SENT",
+        "timestamp": "2026-12-15T21:38:21.545444+00:00",
+        "title": "Daily Brain Teaser: December 16, 2026  🧠",
+        "video_url": ""
+      }
+    },
+    "daily": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-15T22:01:47.136437+00:00",
+        "title": "🔥 [Parliament Delimitation] Expert reports #Shorts",
+        "video_url": "https://youtu.be/ztWndA2PPbY"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-15T22:01:48.964056+00:00",
+        "title": "🔥 [Parliament Delimitation] Expert reports #Shorts",
+        "video_url": "https://youtu.be/ztWndA2PPbY"
+      }
+    }
+  },
+  "2026-12-17": {
+    "brainteaser": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-16T22:14:31.256200+00:00",
+        "title": "Daily Brain Teaser: December 17, 2026  🧠",
+        "video_url": "https://youtu.be/LUA1uPTYUxU"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-16T22:14:32.253482+00:00",
+        "title": "Daily Brain Teaser: December 17, 2026  🧠",
+        "video_url": "https://youtu.be/LUA1uPTYUxU"
+      },
+      "telegram_quiz": {
+        "status": "SENT",
+        "timestamp": "2026-12-16T22:14:32.848148+00:00",
+        "title": "Daily Brain Teaser: December 17, 2026  🧠",
+        "video_url": ""
+      }
+    },
+    "daily": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-17T08:46:27.669434+00:00",
+        "title": "🔥 [Cabinet Delimitation Bill] Lok Sabha #Shorts",
+        "video_url": "https://youtu.be/dsGKzqtnsKc"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-17T08:46:28.705155+00:00",
+        "title": "🔥 [Cabinet Delimitation Bill] Lok Sabha #Shorts",
+        "video_url": "https://youtu.be/dsGKzqtnsKc"
+      }
+    },
+    "weekly": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-17T16:11:36.284853+00:00",
+        "title": "Weekly Current Affairs Masterclass (11 Dec - 17 Dec 2026) | Full Revision",
+        "video_url": "https://youtu.be/ZkSWrxWBKo8"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-17T16:11:37.688695+00:00",
+        "title": "Weekly Current Affairs Masterclass (11 Dec - 17 Dec 2026) | Full Revision",
+        "video_url": "https://youtu.be/ZkSWrxWBKo8"
+      }
+    }
+  },
+  "2026-12-18": {
+    "brainteaser": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-17T19:03:25.458479+00:00",
+        "title": "Daily Brain Teaser: December 18, 2026  🧠",
+        "video_url": "https://youtu.be/BWlL5sRFMKU"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-17T19:03:26.271766+00:00",
+        "title": "Daily Brain Teaser: December 18, 2026  🧠",
+        "video_url": "https://youtu.be/BWlL5sRFMKU"
+      },
+      "telegram_quiz": {
+        "status": "SENT",
+        "timestamp": "2026-12-17T19:03:26.921490+00:00",
+        "title": "Daily Brain Teaser: December 18, 2026  🧠",
+        "video_url": ""
+      }
+    },
+    "daily": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-18T08:33:04.730787+00:00",
+        "title": "🔥 Delimitation Bills Cabinet clears bills #Shorts",
+        "video_url": "https://youtu.be/ShS8Stw7EzI"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-18T08:33:07.136787+00:00",
+        "title": "🔥 Delimitation Bills Cabinet clears bills #Shorts",
+        "video_url": "https://youtu.be/ShS8Stw7EzI"
+      }
+    }
+  },
+  "2026-12-19": {
+    "brainteaser": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-18T18:58:37.728435+00:00",
+        "title": "Daily Brain Teaser: December 19, 2026  🧠",
+        "video_url": "https://youtu.be/_SeNth3zjUs"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-18T18:58:38.866286+00:00",
+        "title": "Daily Brain Teaser: December 19, 2026  🧠",
+        "video_url": "https://youtu.be/_SeNth3zjUs"
+      },
+      "telegram_quiz": {
+        "status": "SENT",
+        "timestamp": "2026-12-18T18:58:39.515961+00:00",
+        "title": "Daily Brain Teaser: December 19, 2026  🧠",
+        "video_url": ""
+      }
+    },
+    "daily": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-19T08:12:47.497242+00:00",
+        "title": "🔥 Cabinet clears Delimitation Bills to add #Shorts",
+        "video_url": "https://youtu.be/5bWsmcGjuNc"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-19T08:12:49.153223+00:00",
+        "title": "🔥 Cabinet clears Delimitation Bills to add #Shorts",
+        "video_url": "https://youtu.be/5bWsmcGjuNc"
+      }
+    }
+  },
+  "2026-12-20": {
+    "weekly": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-20T00:58:42.938758+00:00",
+        "title": "Weekly Current Affairs Masterclass (14 Dec - 20 Dec 2026) | Full Revision",
+        "video_url": "https://youtu.be/NfKqYQaFMbA"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-20T00:58:45.061462+00:00",
+        "title": "Weekly Current Affairs Masterclass (14 Dec - 20 Dec 2026) | Full Revision",
+        "video_url": "https://youtu.be/NfKqYQaFMbA"
+      }
+    },
+    "brainteaser": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-20T08:06:10.289178+00:00",
+        "title": "Daily Brain Teaser: December 20, 2026  🧠",
+        "video_url": "https://youtu.be/-8YFoX1alSQ"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-20T08:06:11.434347+00:00",
+        "title": "Daily Brain Teaser: December 20, 2026  🧠",
+        "video_url": "https://youtu.be/-8YFoX1alSQ"
+      },
+      "telegram_quiz": {
+        "status": "SENT",
+        "timestamp": "2026-12-20T08:06:12.139177+00:00",
+        "title": "Daily Brain Teaser: December 20, 2026  🧠",
+        "video_url": ""
+      }
+    },
+    "daily": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-20T08:31:22.501270+00:00",
+        "title": "🔥 Lok Sabha passes bill raising Supreme #Shorts",
+        "video_url": "https://youtu.be/ujfCK_lDZ7U"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-20T08:31:24.814944+00:00",
+        "title": "🔥 Lok Sabha passes bill raising Supreme #Shorts",
+        "video_url": "https://youtu.be/ujfCK_lDZ7U"
+      }
+    }
+  },
+  "2026-12-21": {
+    "brainteaser": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-21T08:51:26.925902+00:00",
+        "title": "Daily Brain Teaser: December 21, 2026  🧠",
+        "video_url": "https://youtu.be/741Rh6gQpjY"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-21T08:51:29.069936+00:00",
+        "title": "Daily Brain Teaser: December 21, 2026  🧠",
+        "video_url": "https://youtu.be/741Rh6gQpjY"
+      },
+      "telegram_quiz": {
+        "status": "SENT",
+        "timestamp": "2026-12-21T08:51:29.575590+00:00",
+        "title": "Daily Brain Teaser: December 21, 2026  🧠",
+        "video_url": ""
+      }
+    },
+    "daily": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-21T09:18:42.468466+00:00",
+        "title": "🔥 SC Strikes Down Citizen Act Sec 6A! #Shorts",
+        "video_url": "https://youtu.be/vtQvYrlkzLk"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-21T09:18:44.237330+00:00",
+        "title": "🔥 SC Strikes Down Citizen Act Sec 6A! #Shorts",
+        "video_url": "https://youtu.be/vtQvYrlkzLk"
+      }
+    }
+  },
+  "2026-12-22": {
+    "brainteaser": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-21T22:06:51.786251+00:00",
+        "title": "Daily Brain Teaser: December 22, 2026  🧠",
+        "video_url": "https://youtu.be/qpQKnyBcbpo"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-21T22:06:52.676735+00:00",
+        "title": "Daily Brain Teaser: December 22, 2026  🧠",
+        "video_url": "https://youtu.be/qpQKnyBcbpo"
+      },
+      "telegram_quiz": {
+        "status": "SENT",
+        "timestamp": "2026-12-21T22:06:53.315024+00:00",
+        "title": "Daily Brain Teaser: December 22, 2026  🧠",
+        "video_url": ""
+      }
+    },
+    "daily": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-22T09:24:58.247639+00:00",
+        "title": "🔥 Lok Sabha Passes Bill SC strength #Shorts",
+        "video_url": "https://youtu.be/51PPjlskEMg"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-22T09:24:59.203277+00:00",
+        "title": "🔥 Lok Sabha Passes Bill SC strength #Shorts",
+        "video_url": "https://youtu.be/51PPjlskEMg"
+      }
+    }
+  },
+  "2026-12-23": {
+    "brainteaser": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-22T20:27:23.926198+00:00",
+        "title": "Daily Brain Teaser: December 23, 2026  🧠",
+        "video_url": "https://youtu.be/SO02kYmkawI"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-22T20:27:24.527382+00:00",
+        "title": "Daily Brain Teaser: December 23, 2026  🧠",
+        "video_url": "https://youtu.be/SO02kYmkawI"
+      },
+      "telegram_quiz": {
+        "status": "SENT",
+        "timestamp": "2026-12-22T20:27:25.048210+00:00",
+        "title": "Daily Brain Teaser: December 23, 2026  🧠",
+        "video_url": ""
+      }
+    },
+    "daily": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-23T08:58:12.454743+00:00",
+        "title": "🔥 [Lok Sabha Delimitation] Experts debate #Shorts",
+        "video_url": "https://youtu.be/GDioxjm42qU"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-23T08:58:14.154778+00:00",
+        "title": "🔥 [Lok Sabha Delimitation] Experts debate #Shorts",
+        "video_url": "https://youtu.be/GDioxjm42qU"
+      }
+    }
+  },
+  "2026-12-24": {
+    "brainteaser": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-23T19:59:28.336441+00:00",
+        "title": "Daily Brain Teaser: December 24, 2026  🧠",
+        "video_url": "https://youtu.be/PD6FbsBO6gw"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-23T19:59:30.577026+00:00",
+        "title": "Daily Brain Teaser: December 24, 2026  🧠",
+        "video_url": "https://youtu.be/PD6FbsBO6gw"
+      },
+      "telegram_quiz": {
+        "status": "SENT",
+        "timestamp": "2026-12-23T19:59:31.097672+00:00",
+        "title": "Daily Brain Teaser: December 24, 2026  🧠",
+        "video_url": ""
+      }
+    },
+    "daily": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-24T09:12:21.694740+00:00",
+        "title": "🔥 Lok Sabha passes bill to increase Supreme #Shorts",
+        "video_url": "https://youtu.be/BrVqf9sEvUM"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-24T09:12:23.734151+00:00",
+        "title": "🔥 Lok Sabha passes bill to increase Supreme #Shorts",
+        "video_url": "https://youtu.be/BrVqf9sEvUM"
+      }
+    }
+  },
+  "2026-12-25": {
+    "brainteaser": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-24T20:00:43.744335+00:00",
+        "title": "Daily Brain Teaser: December 25, 2026  🧠",
+        "video_url": "https://youtu.be/I_NlXUGffc4"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-24T20:00:45.158447+00:00",
+        "title": "Daily Brain Teaser: December 25, 2026  🧠",
+        "video_url": "https://youtu.be/I_NlXUGffc4"
+      },
+      "telegram_quiz": {
+        "status": "SENT",
+        "timestamp": "2026-12-24T20:00:45.718889+00:00",
+        "title": "Daily Brain Teaser: December 25, 2026  🧠",
+        "video_url": ""
+      }
+    },
+    "daily": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-25T09:23:43.590157+00:00",
+        "title": "🔥 Cabinet Clears Delimitation Bills Lok #Shorts",
+        "video_url": "https://youtu.be/i8drhbhmmGM"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-25T09:23:44.767510+00:00",
+        "title": "🔥 Cabinet Clears Delimitation Bills Lok #Shorts",
+        "video_url": "https://youtu.be/i8drhbhmmGM"
+      }
+    }
+  },
+  "2026-12-26": {
+    "brainteaser": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-25T19:53:12.627679+00:00",
+        "title": "Daily Brain Teaser: December 26, 2026  🧠",
+        "video_url": "https://youtu.be/Bbf9dmHYFpI"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-25T19:53:13.808452+00:00",
+        "title": "Daily Brain Teaser: December 26, 2026  🧠",
+        "video_url": "https://youtu.be/Bbf9dmHYFpI"
+      },
+      "telegram_quiz": {
+        "status": "SENT",
+        "timestamp": "2026-12-25T19:53:14.517289+00:00",
+        "title": "Daily Brain Teaser: December 26, 2026  🧠",
+        "video_url": ""
+      }
+    },
+    "daily": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-26T08:53:19.316099+00:00",
+        "title": "🔥 Parliament passes landmark bill #Shorts",
+        "video_url": "https://youtu.be/c3-_809sUpI"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-26T08:53:20.865137+00:00",
+        "title": "🔥 Parliament passes landmark bill #Shorts",
+        "video_url": "https://youtu.be/c3-_809sUpI"
+      }
+    }
+  },
+  "2026-12-27": {
+    "weekly": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-27T01:32:35.762024+00:00",
+        "title": "Weekly Current Affairs Masterclass (21 Dec - 27 Dec 2026) | Full Revision",
+        "video_url": "https://youtu.be/lGv8-WsflQc"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-27T01:32:37.437248+00:00",
+        "title": "Weekly Current Affairs Masterclass (21 Dec - 27 Dec 2026) | Full Revision",
+        "video_url": "https://youtu.be/lGv8-WsflQc"
+      }
+    },
+    "brainteaser": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-27T08:48:08.180110+00:00",
+        "title": "Daily Brain Teaser: December 27, 2026  🧠",
+        "video_url": "https://youtu.be/R4QGV4cNvI8"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-27T08:48:10.115411+00:00",
+        "title": "Daily Brain Teaser: December 27, 2026  🧠",
+        "video_url": "https://youtu.be/R4QGV4cNvI8"
+      },
+      "telegram_quiz": {
+        "status": "SENT",
+        "timestamp": "2026-12-27T08:48:10.923445+00:00",
+        "title": "Daily Brain Teaser: December 27, 2026  🧠",
+        "video_url": ""
+      }
+    },
+    "daily": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-27T09:07:26.794381+00:00",
+        "title": "🔥 RBI Bulletin Inflation turns entrenched #Shorts",
+        "video_url": "https://youtu.be/1b1OCxpyqck"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-27T09:07:28.068421+00:00",
+        "title": "🔥 RBI Bulletin Inflation turns entrenched #Shorts",
+        "video_url": "https://youtu.be/1b1OCxpyqck"
+      }
+    }
+  },
+  "2026-12-28": {
+    "brainteaser": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-27T18:54:25.137868+00:00",
+        "title": "Daily Brain Teaser: December 28, 2026  🧠",
+        "video_url": "https://youtu.be/jML_KMz_lCg"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-27T18:54:25.818482+00:00",
+        "title": "Daily Brain Teaser: December 28, 2026  🧠",
+        "video_url": "https://youtu.be/jML_KMz_lCg"
+      },
+      "telegram_quiz": {
+        "status": "SENT",
+        "timestamp": "2026-12-27T18:54:26.437017+00:00",
+        "title": "Daily Brain Teaser: December 28, 2026  🧠",
+        "video_url": ""
+      }
+    },
+    "daily": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-28T10:11:18.969092+00:00",
+        "title": "🔥 Delimitation Bills Cabinet clears bills #Shorts",
+        "video_url": "https://youtu.be/CLhweZ790JU"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-28T10:11:21.316359+00:00",
+        "title": "🔥 Delimitation Bills Cabinet clears bills #Shorts",
+        "video_url": "https://youtu.be/CLhweZ790JU"
+      }
+    }
+  },
+  "2026-12-29": {
+    "brainteaser": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-28T23:51:43.740310+00:00",
+        "title": "Daily Brain Teaser: December 29, 2026  🧠",
+        "video_url": "https://youtu.be/lhZe1MNi0RA"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-28T23:51:44.635544+00:00",
+        "title": "Daily Brain Teaser: December 29, 2026  🧠",
+        "video_url": "https://youtu.be/lhZe1MNi0RA"
+      },
+      "telegram_quiz": {
+        "status": "SENT",
+        "timestamp": "2026-12-28T23:51:45.355370+00:00",
+        "title": "Daily Brain Teaser: December 29, 2026  🧠",
+        "video_url": ""
+      }
+    },
+    "daily": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-29T09:55:36.745019+00:00",
+        "title": "🔥 Cabinet clears Delimitation Bills aiming #Shorts",
+        "video_url": "https://youtu.be/0suzTQjGR9M"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-29T09:55:38.022330+00:00",
+        "title": "🔥 Cabinet clears Delimitation Bills aiming #Shorts",
+        "video_url": "https://youtu.be/0suzTQjGR9M"
+      }
+    }
+  },
+  "2026-12-30": {
+    "brainteaser": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-29T21:15:40.539494+00:00",
+        "title": "Daily Brain Teaser: December 30, 2026  🧠",
+        "video_url": "https://youtu.be/iwk_5wvafDw"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-29T21:15:41.778871+00:00",
+        "title": "Daily Brain Teaser: December 30, 2026  🧠",
+        "video_url": "https://youtu.be/iwk_5wvafDw"
+      },
+      "telegram_quiz": {
+        "status": "SENT",
+        "timestamp": "2026-12-29T21:15:42.524479+00:00",
+        "title": "Daily Brain Teaser: December 30, 2026  🧠",
+        "video_url": ""
+      }
+    },
+    "daily": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-30T09:40:18.344998+00:00",
+        "title": "🔥 Cabinet Clears Delimitation Bills Lok #Shorts",
+        "video_url": "https://youtu.be/bQTrR5I2T5Y"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-30T09:40:19.839376+00:00",
+        "title": "🔥 Cabinet Clears Delimitation Bills Lok #Shorts",
+        "video_url": "https://youtu.be/bQTrR5I2T5Y"
+      }
+    }
+  },
+  "2026-12-31": {
+    "brainteaser": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-30T23:29:36.373993+00:00",
+        "title": "Daily Brain Teaser: December 31, 2026  🧠",
+        "video_url": "https://youtu.be/__h0irHKNkE"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-30T23:29:37.167902+00:00",
+        "title": "Daily Brain Teaser: December 31, 2026  🧠",
+        "video_url": "https://youtu.be/__h0irHKNkE"
+      },
+      "telegram_quiz": {
+        "status": "SENT",
+        "timestamp": "2026-12-30T23:29:37.684347+00:00",
+        "title": "Daily Brain Teaser: December 31, 2026  🧠",
+        "video_url": ""
+      }
+    },
+    "monthly": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-31T02:52:37.055790+00:00",
+        "title": "Monthly Current Affairs Masterclass - December 2026 | Complete Revision",
+        "video_url": "https://youtu.be/xcN0OS_PHaU"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-31T02:52:37.985405+00:00",
+        "title": "Monthly Current Affairs Masterclass - December 2026 | Complete Revision",
+        "video_url": "https://youtu.be/xcN0OS_PHaU"
+      }
+    },
+    "daily": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-31T09:46:03.577222+00:00",
+        "title": "🔥 Cabinet Clears Delimitation Bills Lok #Shorts",
+        "video_url": "https://youtu.be/Y1cFjfM5saw"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-31T09:46:05.236612+00:00",
+        "title": "🔥 Cabinet Clears Delimitation Bills Lok #Shorts",
+        "video_url": "https://youtu.be/Y1cFjfM5saw"
+      }
+    }
+  },
+  "2027-01-01": {
+    "brainteaser": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2026-12-31T20:57:30.995563+00:00",
+        "title": "Daily Brain Teaser: January 01, 2027  🧠",
+        "video_url": "https://youtu.be/3dXitVmieXo"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2026-12-31T20:57:32.054627+00:00",
+        "title": "Daily Brain Teaser: January 01, 2027  🧠",
+        "video_url": "https://youtu.be/3dXitVmieXo"
+      },
+      "telegram_quiz": {
+        "status": "SENT",
+        "timestamp": "2026-12-31T20:57:32.750450+00:00",
+        "title": "Daily Brain Teaser: January 01, 2027  🧠",
+        "video_url": ""
+      }
+    },
+    "daily": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2027-01-01T10:04:06.679186+00:00",
+        "title": "🔥 Union Cabinet Clears Delimitation Bills #Shorts",
+        "video_url": "https://youtu.be/G3yvF2fMDT0"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2027-01-01T10:04:08.446540+00:00",
+        "title": "🔥 Union Cabinet Clears Delimitation Bills #Shorts",
+        "video_url": "https://youtu.be/G3yvF2fMDT0"
+      }
+    }
+  },
+  "2027-01-02": {
+    "brainteaser": {
+      "telegram": {
+        "status": "SENT",
+        "timestamp": "2027-01-01T21:22:29.228292+00:00",
+        "title": "Daily Brain Teaser: January 02, 2027  🧠",
+        "video_url": "https://youtu.be/6tYxJg97cz0"
+      },
+      "discord": {
+        "status": "SENT",
+        "timestamp": "2027-01-01T21:22:30.480329+00:00",
+        "title": "Daily Brain Teaser: January 02, 2027  🧠",
+        "video_url": "https://youtu.be/6tYxJg97cz0"
+      },
+      "telegram_quiz": {
+        "status": "SENT",
+        "timestamp": "2027-01-01T21:22:31.338270+00:00",
+        "title": "Daily Brain Teaser: January 02, 2027  🧠",
         "video_url": ""
       }
     }

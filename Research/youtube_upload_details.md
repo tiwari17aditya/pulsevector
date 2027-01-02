@@ -231,6 +231,47 @@ This log tracks all uploaded videos, their metadata, category, related video set
 | 2026-12-10 22:32 IST | 🔥 [Parliament] Clears bill raising Supreme #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | 8NsTTu3LRlg |
 | 2026-12-12 00:08 IST | 🔥 Cabinet clears Delimitation Bill to add #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | QSqqZrCz6d8 |
 | 2026-12-12 22:49 IST | 🔥 India Test Victory #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | new_video_id_101 |
+| 2026-12-13 21:47 IST | 🔥 Lok Sabha Passes Bill SC strength rises #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | 8CbDFYhcRpY |
+| 2026-12-13 22:06 IST | Weekly Current Affairs Masterclass (07 Dec - 13 Dec 2026) | Full Revision | Education (27) | Weekly Masterclass | Linked to Playlist | Interactive Comment Posted | S8dww30hDkQ |
+| 2026-12-13 22:09 IST | 🔥 India Test Victory #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | new_video_id_101 |
+| 2026-12-14 23:16 IST | 🔥 Supreme Court strikes down Sec 6A of #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | rklnLYIo4tM |
+| 2026-12-14 23:30 IST | 🔥 India Test Victory #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | new_video_id_101 |
+| 2026-12-16 03:31 IST | 🔥 [Parliament Delimitation] Expert reports #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | ztWndA2PPbY |
+| 2026-12-16 03:38 IST | 🔥 India Test Victory #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | new_video_id_101 |
+| 2026-12-16 19:20 IST | 🔥 India Test Victory #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | new_video_id_101 |
+| 2026-12-17 14:16 IST | 🔥 [Cabinet Delimitation Bill] Lok Sabha #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | dsGKzqtnsKc |
+| 2026-12-17 14:29 IST | 🔥 India Test Victory #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | new_video_id_101 |
+| 2026-12-17 21:41 IST | Weekly Current Affairs Masterclass (11 Dec - 17 Dec 2026) | Full Revision | Education (27) | Weekly Masterclass | Linked to Playlist | Interactive Comment Posted | ZkSWrxWBKo8 |
+| 2026-12-18 14:02 IST | 🔥 Delimitation Bills Cabinet clears bills #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | ShS8Stw7EzI |
+| 2026-12-18 14:17 IST | 🔥 India Test Victory #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | new_video_id_101 |
+| 2026-12-19 13:42 IST | 🔥 Cabinet clears Delimitation Bills to add #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | 5bWsmcGjuNc |
+| 2026-12-19 13:59 IST | 🔥 India Test Victory #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | new_video_id_101 |
+| 2026-12-20 06:28 IST | Weekly Current Affairs Masterclass (14 Dec - 20 Dec 2026) | Full Revision | Education (27) | Weekly Masterclass | Linked to Playlist | Interactive Comment Posted | NfKqYQaFMbA |
+| 2026-12-20 14:01 IST | 🔥 Lok Sabha passes bill raising Supreme #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | ujfCK_lDZ7U |
+| 2026-12-20 14:23 IST | 🔥 India Test Victory #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | new_video_id_101 |
+| 2026-12-21 14:48 IST | 🔥 SC Strikes Down Citizen Act Sec 6A! #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | vtQvYrlkzLk |
+| 2026-12-21 15:05 IST | 🔥 India Test Victory #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | new_video_id_101 |
+| 2026-12-22 14:54 IST | 🔥 Lok Sabha Passes Bill SC strength #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | 51PPjlskEMg |
+| 2026-12-22 15:05 IST | 🔥 India Test Victory #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | new_video_id_101 |
+| 2026-12-23 14:28 IST | 🔥 [Lok Sabha Delimitation] Experts debate #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | GDioxjm42qU |
+| 2026-12-24 14:42 IST | 🔥 Lok Sabha passes bill to increase Supreme #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | BrVqf9sEvUM |
+| 2026-12-24 14:48 IST | 🔥 India Test Victory #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | new_video_id_101 |
+| 2026-12-25 14:53 IST | 🔥 Cabinet Clears Delimitation Bills Lok #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | i8drhbhmmGM |
+| 2026-12-25 15:03 IST | 🔥 India Test Victory #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | new_video_id_101 |
+| 2026-12-26 14:23 IST | 🔥 Parliament passes landmark bill #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | c3-_809sUpI |
+| 2026-12-27 07:02 IST | Weekly Current Affairs Masterclass (21 Dec - 27 Dec 2026) | Full Revision | Education (27) | Weekly Masterclass | Linked to Playlist | Interactive Comment Posted | lGv8-WsflQc |
+| 2026-12-27 14:37 IST | 🔥 RBI Bulletin Inflation turns entrenched #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | 1b1OCxpyqck |
+| 2026-12-27 14:59 IST | 🔥 India Test Victory #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | new_video_id_101 |
+| 2026-12-28 15:41 IST | 🔥 Delimitation Bills Cabinet clears bills #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | CLhweZ790JU |
+| 2026-12-28 15:49 IST | 🔥 India Test Victory #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | new_video_id_101 |
+| 2026-12-29 15:25 IST | 🔥 Cabinet clears Delimitation Bills aiming #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | 0suzTQjGR9M |
+| 2026-12-29 15:33 IST | 🔥 India Test Victory #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | new_video_id_101 |
+| 2026-12-30 15:10 IST | 🔥 Cabinet Clears Delimitation Bills Lok #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | bQTrR5I2T5Y |
+| 2026-12-31 08:22 IST | Monthly Current Affairs Masterclass - December 2026 | Complete Revision | Education (27) | Monthly Masterclass | Linked to Playlist | Interactive Comment Posted | xcN0OS_PHaU |
+| 2026-12-31 15:10 IST | 🔥 Cabinet Clears Delimitation Bills Lok #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | Y1cFjfM5saw |
+| 2026-12-31 15:34 IST | 🔥 India Test Victory #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | new_video_id_101 |
+| 2027-01-01 15:34 IST | 🔥 Union Cabinet Clears Delimitation Bills #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | G3yvF2fMDT0 |
+| 2027-01-01 15:43 IST | 🔥 India Test Victory #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | new_video_id_101 |
 | 2027-01-01 16:46 IST | 🔥 [Govt] Cabinet clears | 01 Jan 27 #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | DUKW9a6TIqs |
 | 2027-01-01 17:37 IST | [Migrated -> @dpcurrrentaffairs] 🔥 [Govt] Cabinet clears | 01 Jan 27 #Shorts | Education (27) | Short (9:16) | Migrated Playlist | Interactive Comment Posted | sv96V-VCuow |
 | 2027-01-01 17:41 IST | [Migrated -> @dpcurrrentaffairs] 🔥 Cabinet clears Delimitation | 12 Dec 26 #Shorts | Education (27) | Short (9:16) | Migrated Playlist | Interactive Comment Posted | nqIjkL1fWx8 |
