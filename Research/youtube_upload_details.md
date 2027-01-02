@@ -237,3 +237,7 @@ This log tracks all uploaded videos, their metadata, category, related video set
 | 2027-01-01 17:46 IST | [Migrated -> @dpcurrrentaffairs] 🔥 [Cabinet Delimitation Bill] | 11 Dec 26 #Shorts | Education (27) | Short (9:16) | Migrated Playlist | Interactive Comment Posted | yWNnrb4cF8g |
 | 2027-01-01 17:50 IST | [Migrated -> @dpcurrrentaffairs] 🔥 [Parliament] Clears bill | 10 Dec 26 #Shorts | Education (27) | Short (9:16) | Migrated Playlist | Interactive Comment Posted | LCn9Yiz1r_s |
 | 2027-01-01 17:53 IST | [Migrated -> @dpcurrrentaffairs] 🔥 Lok Sabha Passes Bill To | 09 Dec 26 #Shorts | Education (27) | Short (9:16) | Migrated Playlist | Interactive Comment Posted | Os0RrPOAnwI |
+| 2027-01-02 12:43 IST | [Migrated -> @dpcurrrentaffairs] 🔥 Parliament Passes Bill Lok | 08 Dec 26 #Shorts | Education (27) | Short (9:16) | Migrated Playlist | Interactive Comment Posted | _Sh7leueNHA |
+| 2027-01-02 12:44 IST | [Migrated -> @dpcurrrentaffairs] 🔥 Ganges Dispute & RBI Growth | 07 Dec 26 #Shorts | Education (27) | Short (9:16) | Migrated Playlist | Interactive Comment Posted | i9utZyL6xao |
+| 2027-01-02 12:46 IST | [Migrated -> @dpcurrrentaffairs] Weekly Current Affairs Masterclass (30 Nov - 06 Dec 2026) | Full Revision | Education (27) | Weekly Masterclass | Migrated Playlist | Interactive Comment Posted | qzAq33sB5wg |
+| 2027-01-02 12:48 IST | [Migrated -> @dpcurrrentaffairs] 🔥 Supreme Court Strikes Down Sec | 06 Dec 26 #Shorts | Education (27) | Short (9:16) | Migrated Playlist | Interactive Comment Posted | ON-uY3QNWV8 |

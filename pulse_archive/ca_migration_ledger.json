@@ -35,6 +35,34 @@
       "privatized_source_id": null,
       "status": "MIGRATED",
       "timestamp": "2027-01-01T12:23:19.526474+00:00"
+    },
+    "daily:2026-12-08": {
+      "target_video_id": "_Sh7leueNHA",
+      "title": "🔥 Parliament Passes Bill Lok | 08 Dec 26 #Shorts",
+      "privatized_source_id": null,
+      "status": "MIGRATED",
+      "timestamp": "2027-01-02T07:13:26.674847+00:00"
+    },
+    "daily:2026-12-07": {
+      "target_video_id": "i9utZyL6xao",
+      "title": "🔥 Ganges Dispute & RBI Growth | 07 Dec 26 #Shorts",
+      "privatized_source_id": null,
+      "status": "MIGRATED",
+      "timestamp": "2027-01-02T07:14:53.232815+00:00"
+    },
+    "weekly:2026-12-06": {
+      "target_video_id": "qzAq33sB5wg",
+      "title": "Weekly Current Affairs Masterclass (30 Nov - 06 Dec 2026) | Full Revision",
+      "privatized_source_id": "9iKN4-3HgiY",
+      "status": "MIGRATED",
+      "timestamp": "2027-01-02T07:16:28.989772+00:00"
+    },
+    "daily:2026-12-06": {
+      "target_video_id": "ON-uY3QNWV8",
+      "title": "🔥 Supreme Court Strikes Down Sec | 06 Dec 26 #Shorts",
+      "privatized_source_id": null,
+      "status": "MIGRATED",
+      "timestamp": "2027-01-02T07:18:09.006641+00:00"
     }
   }
 }
