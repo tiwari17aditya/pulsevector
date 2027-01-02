@@ -2431,7 +2431,7 @@ class TestMultiChannelRoutingAndMigration(unittest.TestCase):
     def test_migration_weekly_monthly_filter_and_source_match(self):
         """Verifies migration skips past Daily items under weekly_monthly filter and matches Weekly/Monthly titles."""
         sys.path.insert(0, str(ROOT_DIR / "scripts"))
-        from migrate_ca_to_new_channel import discover_migration_candidates, _find_source_video_id
+        from migrate_ca_to_new_channel import discover_migration_candidates, _find_source_video_id, migrate_items
 
         with tempfile.TemporaryDirectory() as tmp_dir:
             tmp_arch = pathlib.Path(tmp_dir)
@@ -2454,6 +2454,15 @@ class TestMultiChannelRoutingAndMigration(unittest.TestCase):
             (bt_dir / "brainteaser-31dec26.txt").write_text("Daily Brain Teaser - 31 December 2026\nQ. Test?\nSeries: 2+2=?\na. 4\nb. 5\nc. 6\nd. 7\nCorrect Answer: a\n#Quiz\n", encoding="utf-8")
             bt_cands = discover_migration_candidates(tmp_arch, content_type_filter="weekly_monthly_bt", year_filter=2026)
             self.assertEqual([c["content_type"] for c in bt_cands], ["weekly", "monthly", "brainteaser"])
+
+            # Monthly December ranks ahead of older Dec/Nov items via month-end ordering, and target_keys filters cleanly
+            m_dec = tmp_arch / "2026" / "December" / "Monthly"
+            m_dec.mkdir(parents=True, exist_ok=True)
+            (m_dec / "monthly-dec-2026_formatted.txt").write_text("Monthly Current Affairs - December 2026\n", encoding="utf-8")
+            ordered = [c["key"] for c in discover_migration_candidates(tmp_arch, content_type_filter="weekly_monthly", year_filter=2026)]
+            self.assertEqual(ordered[:2], ["monthly:2026-12-01", "weekly:2026-12-27"])
+            filtered_res = migrate_items(execute=False, limit=5, content_type="weekly_monthly", year_filter=2026, target_keys=["weekly:2026-12-27"], archive_dir=tmp_arch)
+            self.assertEqual(filtered_res["total_discovered"], 1)
 
             src_titles = {
                 "Monthly Current Affairs - July 2026": "vid_jul_old",

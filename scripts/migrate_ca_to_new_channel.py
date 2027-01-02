@@ -174,12 +174,21 @@ def discover_migration_candidates(
                 "has_video": paths["video_file"].exists(),
             })
 
-    # Prioritize Weekly & Monthly Current Affairs ahead of Brain Teasers
+    # Prioritize Weekly & Monthly Current Affairs ahead of Brain Teasers;
+    # rank Monthly editions by their month-end date so December 2026 (#1/#2 with Dec 27 weekly) runs first.
+    def _effective_ordinal(c: Dict[str, Any]) -> int:
+        dt = c["target_date"]
+        if c["content_type"] == "monthly":
+            nxt = (dt.replace(day=28) + datetime.timedelta(days=4))
+            month_end = nxt - datetime.timedelta(days=nxt.day)
+            return month_end.toordinal()
+        return dt.toordinal()
+
     if order == "newest":
         candidates.sort(
             key=lambda c: (
                 0 if c["content_type"] in ("weekly", "monthly") else 1,
-                -c["target_date"].toordinal(),
+                -_effective_ordinal(c),
                 c.get("slot", 1),
             )
         )
@@ -187,7 +196,7 @@ def discover_migration_candidates(
         candidates.sort(
             key=lambda c: (
                 0 if c["content_type"] in ("weekly", "monthly") else 1,
-                c["target_date"].toordinal(),
+                _effective_ordinal(c),
                 c.get("slot", 1),
             )
         )
@@ -221,8 +230,8 @@ def _find_source_video_id(
     return None
 
 
-def _list_channel_titles(youtube) -> Dict[str, str]:
-    """Returns {title: video_id} for existing uploads on the authenticated channel."""
+def _list_channel_titles(youtube, max_items: int = 200) -> Dict[str, str]:
+    """Returns {title: video_id} for recent uploads on the authenticated channel."""
     titles: Dict[str, str] = {}
     ch_res = youtube.channels().list(part="contentDetails", mine=True).execute()
     items = ch_res.get("items", [])
@@ -230,7 +239,7 @@ def _list_channel_titles(youtube) -> Dict[str, str]:
         return titles
     uploads_pl = items[0]["contentDetails"]["relatedPlaylists"]["uploads"]
     page_token = None
-    while len(titles) < 500:
+    while len(titles) < max_items:
         resp = youtube.playlistItems().list(
             part="snippet,contentDetails",
             playlistId=uploads_pl,
@@ -364,10 +373,14 @@ def migrate_items(
     archive_dir: pathlib.Path = ARCHIVE_DIR,
     auto_disable_task: Optional[str] = None,
     year_filter: Optional[int] = 2026,
+    target_keys: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     """Runs dry-run preview or quota-bounded live migration to @dpcurrrentaffairs."""
     ledger = load_migration_ledger(archive_dir / "ca_migration_ledger.json")
     candidates = discover_migration_candidates(archive_dir, content_type, order, year_filter=year_filter)
+    if target_keys:
+        wanted = set(target_keys)
+        candidates = [c for c in candidates if c["key"] in wanted]
 
     summary = {
         "total_discovered": len(candidates),
@@ -405,20 +418,35 @@ def migrate_items(
             print(f"  {idx}. [{item['key']}] {meta['title']} ({mode})")
         return summary
 
-    yt_target = get_authenticated_service(
-        token_file=CA_TOKEN_PATH,
-        env_secret_name="YOUTUBE_CA_TOKEN_JSON",
-        expected_channel_id=CA_YOUTUBE_CHANNEL_ID,
-        strict_channel=True,
-        interactive=False,
-    )
-    target_titles = _list_channel_titles(yt_target)
+    yt_target = None
+    target_titles: Dict[str, str] = {}
+    try:
+        yt_target = get_authenticated_service(
+            token_file=CA_TOKEN_PATH,
+            env_secret_name="YOUTUBE_CA_TOKEN_JSON",
+            expected_channel_id=CA_YOUTUBE_CHANNEL_ID,
+            strict_channel=True,
+            interactive=False,
+        )
+        target_titles = _list_channel_titles(yt_target, max_items=150)
+    except Exception as auth_or_quota_err:
+        err_s = str(auth_or_quota_err)
+        if any(k in err_s.lower() for k in ("quotaexceeded", "uploadlimitexceeded")):
+            summary["quota_stopped"] = True
+            summary["errors"].append({"key": "preflight", "error": err_s})
+            print("⏸️ YouTube daily quota exceeded before migration batch; pausing cleanly until quota reset.")
+            return summary
+        raise
 
     yt_source = None
     source_titles: Dict[str, str] = {}
     if privatize_source:
-        yt_source = get_authenticated_service(interactive=False)
-        source_titles = _list_channel_titles(yt_source)
+        try:
+            yt_source = get_authenticated_service(interactive=False)
+            source_titles = _list_channel_titles(yt_source, max_items=100)
+        except Exception as src_err:
+            print(f"  ⚠️ Source channel lookup skipped (non-fatal, migration continues): {src_err}")
+            yt_source = None
 
     engine = PipelineEngine(archive_dir=archive_dir)
     for item in batch:
@@ -514,6 +542,7 @@ def main() -> None:
     parser.add_argument("--privatize-source", action="store_true", help="Privatize matching source video on @Pulse_vector after upload")
     parser.add_argument("--no-tts", action="store_true", help="Render without TTS if missing .mp4")
     parser.add_argument("--auto-disable-task", type=str, default=None, help="Windows Scheduled Task name to disable once 0 pending items remain")
+    parser.add_argument("--keys", nargs="+", default=None, help="Optional exact migration keys (e.g. weekly:2026-12-27 monthly:2026-12-01)")
     args = parser.parse_args()
 
     year_filter = None if args.year == 0 else args.year
@@ -538,6 +567,7 @@ def main() -> None:
             enable_tts=not args.no_tts,
             auto_disable_task=args.auto_disable_task,
             year_filter=year_filter,
+            target_keys=args.keys,
         )
     finally:
         if run_live and lock_file.exists():
