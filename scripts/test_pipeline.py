@@ -2448,6 +2448,13 @@ class TestMultiChannelRoutingAndMigration(unittest.TestCase):
             keys = {c["key"] for c in cands}
             self.assertEqual(keys, {"weekly:2026-12-27", "monthly:2026-07-01"})
 
+            # Verify weekly_monthly_bt prioritizes Weekly/Monthly before Brain Teasers and skips Daily
+            bt_dir = tmp_arch / "2026" / "December" / "Brain_Teasers" / "Text"
+            bt_dir.mkdir(parents=True, exist_ok=True)
+            (bt_dir / "brainteaser-31dec26.txt").write_text("Daily Brain Teaser - 31 December 2026\nQ. Test?\nSeries: 2+2=?\na. 4\nb. 5\nc. 6\nd. 7\nCorrect Answer: a\n#Quiz\n", encoding="utf-8")
+            bt_cands = discover_migration_candidates(tmp_arch, content_type_filter="weekly_monthly_bt", year_filter=2026)
+            self.assertEqual([c["content_type"] for c in bt_cands], ["weekly", "monthly", "brainteaser"])
+
             src_titles = {
                 "Monthly Current Affairs - July 2026": "vid_jul_old",
                 "Weekly Current Affairs (21 Dec - 27 Dec 2026)": "vid_w_old",
@@ -2508,6 +2515,19 @@ class TestMultiChannelRoutingAndMigration(unittest.TestCase):
                 self.assertEqual(res_done["remaining_pending"], 0)
                 self.assertTrue(res_done["task_disabled"])
                 mock_disable.assert_called_once_with("TestTask")
+
+    def test_cleanup_pulse_vector_privatize_handles_quota_exceeded(self):
+        """Verifies Pulse Vector cleanup tool handles quotaExceeded cleanly without losing ledger."""
+        sys.path.insert(0, str(ROOT_DIR / "scripts"))
+        from cleanup_pulse_vector_ca import privatize_playlists, CA_AND_BT_PLAYLIST_IDS
+
+        mock_yt = MagicMock()
+        mock_yt.playlists().list().execute.return_value = {
+            "items": [{"id": "PLKaPhI3LucGw", "snippet": {"title": "Daily Oct-Dec", "description": "d"}, "status": {"privacyStatus": "public"}}]
+        }
+        mock_yt.playlists().update().execute.side_effect = RuntimeError("HttpError 403 quotaExceeded")
+        res = privatize_playlists(mock_yt, CA_AND_BT_PLAYLIST_IDS, dry_run=False)
+        self.assertEqual(res, [])
 
 
 def main():
