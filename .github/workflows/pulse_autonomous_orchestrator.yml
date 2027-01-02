@@ -2,8 +2,8 @@ name: Pulse Autonomous Orchestrator
 
 on:
   schedule:
-    # Trigger daily at 8:00 AM IST (02:30 AM UTC)
-    - cron: '30 2 * * *'
+    # Off-peak minute (~7:23 AM IST)
+    - cron: '53 1 * * *'
   workflow_dispatch:
     inputs:
       dry_run:

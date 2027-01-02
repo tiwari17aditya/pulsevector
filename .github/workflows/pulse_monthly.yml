@@ -2,9 +2,8 @@ name: Pulse Monthly Automation
 
 on:
   schedule:
-    # Trigger near month-end dates at 3:45 AM IST (10:15 PM UTC the night before)
-    # Days 27-31 cover leap and non-leap February (28/29 days), 30-day, and 31-day months
-    - cron: '15 22 27-31 * *'
+    # Off-peak minute on month-end (~2:53 AM IST)
+    - cron: '23 21 27-31 * *'
   workflow_dispatch:
     # Allows manual triggering from the Actions tab on GitHub
 

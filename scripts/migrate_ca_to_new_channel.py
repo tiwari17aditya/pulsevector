@@ -107,19 +107,27 @@ def _parse_archive_date(filename: str) -> Optional[Tuple[str, datetime.datetime]
 
 def discover_migration_candidates(
     archive_dir: pathlib.Path = ARCHIVE_DIR,
-    content_type_filter: str = "all",
+    content_type_filter: str = "weekly_monthly",
     order: str = "newest",
+    year_filter: Optional[int] = None,
 ) -> List[Dict[str, Any]]:
     """Discovers formatted Current Affairs text archives eligible for migration."""
     engine = PipelineEngine(archive_dir=archive_dir)
     candidates: List[Dict[str, Any]] = []
+    allowed_types = (
+        {"weekly", "monthly"}
+        if content_type_filter == "weekly_monthly"
+        else ({"daily", "weekly", "monthly"} if content_type_filter == "all" else {content_type_filter})
+    )
 
     for txt_path in archive_dir.glob("**/*_formatted.txt"):
         parsed = _parse_archive_date(txt_path.name)
         if not parsed:
             continue
         ctype, target_dt = parsed
-        if content_type_filter != "all" and ctype != content_type_filter:
+        if ctype not in allowed_types:
+            continue
+        if year_filter is not None and target_dt.year != year_filter:
             continue
         paths = engine.get_paths(ctype, target_dt)
         candidates.append({
@@ -135,6 +143,28 @@ def discover_migration_candidates(
     reverse = (order == "newest")
     candidates.sort(key=lambda c: (c["target_date"], c["content_type"]), reverse=reverse)
     return candidates
+
+
+def _find_source_video_id(
+    title: str,
+    ctype: str,
+    target_dt: datetime.datetime,
+    source_titles: Dict[str, str],
+) -> Optional[str]:
+    """Matches an existing source upload on @Pulse_vector by exact title or Weekly/Monthly date token."""
+    if title in source_titles:
+        return source_titles[title]
+    if ctype == "weekly":
+        date_token = target_dt.strftime("%d %b %Y").lower()
+        for src_title, src_id in source_titles.items():
+            if "weekly" in src_title.lower() and date_token in src_title.lower():
+                return src_id
+    elif ctype == "monthly":
+        month_year = target_dt.strftime("%B %Y").lower()
+        for src_title, src_id in source_titles.items():
+            if "monthly" in src_title.lower() and month_year in src_title.lower():
+                return src_id
+    return None
 
 
 def _list_channel_titles(youtube) -> Dict[str, str]:
@@ -202,17 +232,18 @@ def disable_scheduled_task(task_name: str) -> bool:
 
 def migrate_items(
     execute: bool = False,
-    limit: int = 6,
-    content_type: str = "all",
+    limit: int = 2,
+    content_type: str = "weekly_monthly",
     order: str = "newest",
     privatize_source: bool = False,
     enable_tts: bool = True,
     archive_dir: pathlib.Path = ARCHIVE_DIR,
     auto_disable_task: Optional[str] = None,
+    year_filter: Optional[int] = 2026,
 ) -> Dict[str, Any]:
     """Runs dry-run preview or quota-bounded live migration to @dpcurrrentaffairs."""
     ledger = load_migration_ledger(archive_dir / "ca_migration_ledger.json")
-    candidates = discover_migration_candidates(archive_dir, content_type, order)
+    candidates = discover_migration_candidates(archive_dir, content_type, order, year_filter=year_filter)
     pending = [c for c in candidates if c["key"] not in ledger["migrated"]]
 
     summary = {
@@ -324,14 +355,15 @@ def migrate_items(
             )
 
             privatized_src_id = None
-            if privatize_source and yt_source and payload.title in source_titles:
-                src_id = source_titles[payload.title]
-                cur = yt_source.videos().list(part="status", id=src_id).execute().get("items", [])
-                if cur:
-                    st = cur[0]["status"]
-                    st["privacyStatus"] = "private"
-                    yt_source.videos().update(part="status", body={"id": src_id, "status": st}).execute()
-                    privatized_src_id = src_id
+            if privatize_source and yt_source:
+                src_id = _find_source_video_id(payload.title, ctype, target_dt, source_titles)
+                if src_id:
+                    cur = yt_source.videos().list(part="status", id=src_id).execute().get("items", [])
+                    if cur:
+                        st = cur[0]["status"]
+                        st["privacyStatus"] = "private"
+                        yt_source.videos().update(part="status", body={"id": src_id, "status": st}).execute()
+                        privatized_src_id = src_id
 
             ledger["migrated"][key] = {
                 "target_video_id": new_vid,
@@ -365,14 +397,16 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Migrate Current Affairs videos to @dpcurrrentaffairs")
     parser.add_argument("--execute", action="store_true", help="Perform live uploads (default is --dry-run)")
     parser.add_argument("--dry-run", action="store_true", help="Preview migration batch without uploading")
-    parser.add_argument("--limit", type=int, default=6, help="Max uploads per run (default 6-7 with automatic quota pause)")
-    parser.add_argument("--type", choices=["all", "daily", "weekly", "monthly"], default="all")
+    parser.add_argument("--limit", type=int, default=2, help="Max uploads per run (default 2 to preserve live Daily/BT quota)")
+    parser.add_argument("--type", choices=["weekly_monthly", "all", "daily", "weekly", "monthly"], default="weekly_monthly")
+    parser.add_argument("--year", type=int, default=2026, help="Filter archive year to migrate (use 0 for all years)")
     parser.add_argument("--order", choices=["newest", "oldest"], default="newest")
     parser.add_argument("--privatize-source", action="store_true", help="Privatize matching source video on @Pulse_vector after upload")
     parser.add_argument("--no-tts", action="store_true", help="Render without TTS if missing .mp4")
     parser.add_argument("--auto-disable-task", type=str, default=None, help="Windows Scheduled Task name to disable once 0 pending items remain")
     args = parser.parse_args()
 
+    year_filter = None if args.year == 0 else args.year
     run_live = args.execute and not args.dry_run
     lock_file = ROOT_DIR / "logs" / "ca_migration.lock"
     if run_live:
@@ -393,6 +427,7 @@ def main() -> None:
             privatize_source=args.privatize_source,
             enable_tts=not args.no_tts,
             auto_disable_task=args.auto_disable_task,
+            year_filter=year_filter,
         )
     finally:
         if run_live and lock_file.exists():

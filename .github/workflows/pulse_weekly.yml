@@ -2,8 +2,8 @@ name: Pulse Weekly Automation
 
 on:
   schedule:
-    # Trigger weekly on Sunday at 3:45 AM IST (which is Saturday at 10:15 PM UTC)
-    - cron: '15 22 * * 6'
+    # Off-peak minute on Sunday (~2:47 AM IST)
+    - cron: '17 21 * * 6'
   workflow_dispatch:
     # Allows manual triggering from the Actions tab on GitHub
 

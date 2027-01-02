@@ -2423,10 +2423,43 @@ class TestMultiChannelRoutingAndMigration(unittest.TestCase):
             cands = discover_migration_candidates(tmp_arch, content_type_filter="daily")
             self.assertEqual(len(cands), 1)
             self.assertEqual(cands[0]["key"], "daily:2027-01-01")
-            res = migrate_items(execute=False, limit=5, archive_dir=tmp_arch)
+            res = migrate_items(execute=False, limit=5, content_type="daily", year_filter=2027, archive_dir=tmp_arch)
             self.assertEqual(res["pending"], 1)
             self.assertEqual(res["planned_batch"], 1)
             self.assertEqual(len(res["uploaded"]), 0)
+
+    def test_migration_weekly_monthly_filter_and_source_match(self):
+        """Verifies migration skips past Daily items under weekly_monthly filter and matches Weekly/Monthly titles."""
+        sys.path.insert(0, str(ROOT_DIR / "scripts"))
+        from migrate_ca_to_new_channel import discover_migration_candidates, _find_source_video_id
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_arch = pathlib.Path(tmp_dir)
+            d_dir = tmp_arch / "2026" / "December" / "Daily"
+            w_dir = tmp_arch / "2026" / "December" / "Weekly"
+            m_dir = tmp_arch / "2026" / "July" / "Monthly"
+            for p in (d_dir, w_dir, m_dir):
+                p.mkdir(parents=True, exist_ok=True)
+            (d_dir / "daily-12dec-2026_formatted.txt").write_text("Daily Current Affairs 12 December 2026\n", encoding="utf-8")
+            (w_dir / "weekly-27-dec-2026_formatted.txt").write_text("Weekly Current Affairs (21 Dec - 27 Dec 2026)\n", encoding="utf-8")
+            (m_dir / "monthly-jul-2026_formatted.txt").write_text("Monthly Current Affairs - July 2026\n", encoding="utf-8")
+
+            cands = discover_migration_candidates(tmp_arch, content_type_filter="weekly_monthly", year_filter=2026)
+            keys = {c["key"] for c in cands}
+            self.assertEqual(keys, {"weekly:2026-12-27", "monthly:2026-07-01"})
+
+            src_titles = {
+                "Monthly Current Affairs - July 2026": "vid_jul_old",
+                "Weekly Current Affairs (21 Dec - 27 Dec 2026)": "vid_w_old",
+            }
+            self.assertEqual(
+                _find_source_video_id("Monthly Current Affairs Masterclass - July 2026 | Complete Revision", "monthly", datetime.datetime(2026, 7, 1), src_titles),
+                "vid_jul_old",
+            )
+            self.assertEqual(
+                _find_source_video_id("Weekly Masterclass (21 Dec - 27 Dec 2026)", "weekly", datetime.datetime(2026, 12, 27), src_titles),
+                "vid_w_old",
+            )
 
     def test_migration_quota_pause_and_auto_disable_task(self):
         """Verifies migration pauses cleanly on quotaExceeded and auto-disables task when 0 items remain."""
@@ -2459,7 +2492,7 @@ class TestMultiChannelRoutingAndMigration(unittest.TestCase):
             with patch("migrate_ca_to_new_channel.get_authenticated_service", return_value=mock_yt), \
                  patch("migrate_ca_to_new_channel.upload_video_to_youtube", side_effect=RuntimeError("HttpError 403 quotaExceeded")), \
                  patch("migrate_ca_to_new_channel.disable_scheduled_task") as mock_disable:
-                res_q = migrate_items(execute=True, limit=7, archive_dir=tmp_arch, auto_disable_task="TestTask")
+                res_q = migrate_items(execute=True, limit=7, content_type="daily", year_filter=2027, archive_dir=tmp_arch, auto_disable_task="TestTask")
                 self.assertTrue(res_q["quota_stopped"])
                 self.assertEqual(len(res_q["errors"]), 1)
                 mock_disable.assert_not_called()
@@ -2471,7 +2504,7 @@ class TestMultiChannelRoutingAndMigration(unittest.TestCase):
             save_migration_ledger(ledger, tmp_arch / "ca_migration_ledger.json")
 
             with patch("migrate_ca_to_new_channel.disable_scheduled_task", return_value=True) as mock_disable:
-                res_done = migrate_items(execute=True, limit=7, archive_dir=tmp_arch, auto_disable_task="TestTask")
+                res_done = migrate_items(execute=True, limit=7, content_type="daily", year_filter=2027, archive_dir=tmp_arch, auto_disable_task="TestTask")
                 self.assertEqual(res_done["remaining_pending"], 0)
                 self.assertTrue(res_done["task_disabled"])
                 mock_disable.assert_called_once_with("TestTask")
