@@ -19,19 +19,19 @@
     "brainteaser": {
       "telegram": {
         "status": "SENT",
-        "timestamp": "2027-01-01T10:13:31.817545+00:00",
+        "timestamp": "2027-01-02T11:21:40.763162+00:00",
         "title": "Brain Teaser",
         "video_url": ""
       },
       "discord": {
         "status": "SENT",
-        "timestamp": "2027-01-01T10:13:31.819458+00:00",
+        "timestamp": "2027-01-02T11:21:40.776565+00:00",
         "title": "Brain Teaser",
         "video_url": ""
       },
       "telegram_quiz": {
         "status": "SENT",
-        "timestamp": "2027-01-01T10:13:31.821219+00:00",
+        "timestamp": "2027-01-02T11:21:40.793576+00:00",
         "title": "Brain Teaser",
         "video_url": ""
       }

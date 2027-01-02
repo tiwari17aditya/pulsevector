@@ -282,3 +282,4 @@ This log tracks all uploaded videos, their metadata, category, related video set
 | 2027-01-02 12:44 IST | [Migrated -> @dpcurrrentaffairs] 🔥 Ganges Dispute & RBI Growth | 07 Dec 26 #Shorts | Education (27) | Short (9:16) | Migrated Playlist | Interactive Comment Posted | i9utZyL6xao |
 | 2027-01-02 12:46 IST | [Migrated -> @dpcurrrentaffairs] Weekly Current Affairs Masterclass (30 Nov - 06 Dec 2026) | Full Revision | Education (27) | Weekly Masterclass | Migrated Playlist | Interactive Comment Posted | qzAq33sB5wg |
 | 2027-01-02 12:48 IST | [Migrated -> @dpcurrrentaffairs] 🔥 Supreme Court Strikes Down Sec | 06 Dec 26 #Shorts | Education (27) | Short (9:16) | Migrated Playlist | Interactive Comment Posted | ON-uY3QNWV8 |
+| 2027-01-02 16:50 IST | 🔥 India Test Victory | 27 Nov 26 #Shorts | Education (27) | Short (9:16) | Linked to Playlist | Interactive Comment Posted | new_video_id_101 |
